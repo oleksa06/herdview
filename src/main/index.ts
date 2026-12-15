@@ -1,16 +1,21 @@
-import { app, BrowserWindow, screen, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { registerSettings } from './settings'
 import { HcClient } from './hc'
 import { registerHc } from './ipc'
 import { closeAllPty, registerPty } from './pty'
+import { registerTabs, Tabs } from './tabs'
+
+// An error in the main process must not stop the app behind a modal dialog: log it and go on.
+process.on('uncaughtException', (err) => console.error('[wb] uncaught', err))
+process.on('unhandledRejection', (err) => console.error('[wb] unhandled rejection', err))
 
 // niri / Wayland: native Wayland backend, crisp text, correct fractional scale.
 app.commandLine.appendSwitch('ozone-platform-hint', 'auto')
 app.commandLine.appendSwitch('enable-features', 'WaylandWindowDecorations,WaylandFractionalScaleV1')
 
-function createWindow(): void {
+function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1600,
     height: 960,
@@ -32,7 +37,7 @@ function createWindow(): void {
   // and again on every SIGUSR2 (works even while the screen is locked).
   if (process.env.WB_SNAPSHOT) {
     const snap = async () => {
-      const img = await win.webContents.capturePage()
+      const img = await win.capturePage()
       writeFileSync(process.env.WB_SNAPSHOT!, img.toPNG())
       console.log('[wb] snapshot', img.getSize(), 'scale', screen.getPrimaryDisplay().scaleFactor)
     }
@@ -47,6 +52,7 @@ function createWindow(): void {
 
   if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else win.loadFile(join(__dirname, '../renderer/index.html'))
+  return win
 }
 
 app.whenReady().then(() => {
@@ -55,7 +61,15 @@ app.whenReady().then(() => {
   registerHc(hc)
   registerPty()
   hc.start()
-  createWindow()
+  const win = createWindow()
+  const tabs = new Tabs(win)
+  registerTabs(tabs)
+  tabs.restore()
+  // A link clicked in a terminal opens here, in the shared browser.
+  ipcMain.handle('browser:open', (_e, url: string) => {
+    tabs.create(url)
+    win.webContents.send('tabs:command', 'show')
+  })
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })

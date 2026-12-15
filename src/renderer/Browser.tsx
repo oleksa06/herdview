@@ -1,15 +1,90 @@
-export default function Browser() {
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { BrowserState } from '../shared/types'
+
+const EMPTY: BrowserState = { tabs: [], active: null, downloads: [] }
+const shown = (url: string) => (url === 'about:blank' ? '' : url)
+
+/**
+ * Tab strip, address bar and the page area. The page itself is a native WebContentsView
+ * that the main process lays over `.page` at the bounds reported from here.
+ */
+export default function Browser({ addressFocus }: { addressFocus: number }) {
+  const [st, setSt] = useState<BrowserState>(EMPTY)
+  const page = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const [draft, setDraft] = useState<string | null>(null) // what's being typed, else the URL
+  const tab = st.tabs.find((t) => t.id === st.active)
+
+  useEffect(() => {
+    window.wb.browser.state().then(setSt)
+    return window.wb.browser.onState(setSt)
+  }, [])
+
+  // Report the page area's place so the native view follows it; hide it when unmounted.
+  useLayoutEffect(() => {
+    const el = page.current!
+    const send = () => {
+      const r = el.getBoundingClientRect()
+      window.wb.browser.bounds({ x: r.left, y: r.top, width: r.width, height: r.height })
+    }
+    send()
+    const ro = new ResizeObserver(send)
+    ro.observe(el)
+    window.addEventListener('resize', send)
+    return () => { ro.disconnect(); window.removeEventListener('resize', send); window.wb.browser.bounds(null) }
+  }, [])
+
+  // Ctrl+L / Ctrl+T (also from inside a page) put the cursor in the address bar.
+  useEffect(() => {
+    if (!addressFocus) return
+    setDraft(null)
+    setTimeout(() => { input.current?.focus(); input.current?.select() })
+  }, [addressFocus])
+  useEffect(() => setDraft(null), [st.active, tab?.url])
+
+  const go = () => {
+    if (tab && draft != null && draft.trim()) window.wb.browser.navigate(tab.id, draft)
+    setDraft(null)
+    window.wb.browser.focusPage()
+  }
+  const dl = st.downloads[st.downloads.length - 1]
+
   return (
     <section className="brow">
       <div className="btabs">
-        <div className="btab on">Новая вкладка</div>
-        <div className="btab add">+</div>
+        {st.tabs.map((t) => (
+          <div key={t.id} role="button" className={`btab ${t.id === st.active ? 'on' : ''}`} title={t.url}
+            onClick={() => window.wb.browser.select(t.id)}
+            onAuxClick={(e) => { if (e.button === 1) window.wb.browser.close(t.id) }}>
+            {t.loading ? <span className="bspin" /> : t.favicon ? <img className="bfav" src={t.favicon} alt="" /> : <span className="bfav none" />}
+            <span className="btitle">{t.title && t.title !== 'about:blank' ? t.title : 'Новая вкладка'}</span>
+            <button className="wclose" title="Закрыть вкладку"
+              onClick={(e) => { e.stopPropagation(); window.wb.browser.close(t.id) }}>✕</button>
+          </div>
+        ))}
+        <button className="btab-add" title="Новая вкладка (Ctrl+T)"
+          onClick={async () => { await window.wb.browser.create(); input.current?.focus() }}>+</button>
       </div>
       <div className="addr">
-        <span className="nav">‹ ›</span>
-        <input className="url" placeholder="адрес или поиск" disabled />
+        <button className="navb" disabled={!tab?.canBack} title="Назад (Alt+←)" onClick={() => tab && window.wb.browser.navigate(tab.id, 'back')}>‹</button>
+        <button className="navb" disabled={!tab?.canForward} title="Вперёд (Alt+→)" onClick={() => tab && window.wb.browser.navigate(tab.id, 'forward')}>›</button>
+        <button className="navb" title={tab?.loading ? 'Остановить' : 'Обновить (Ctrl+R)'}
+          onClick={() => tab && window.wb.browser.navigate(tab.id, tab.loading ? 'stop' : 'reload')}>{tab?.loading ? '✕' : '↻'}</button>
+        <input ref={input} className="url" placeholder="адрес или поиск" spellCheck={false}
+          value={draft ?? shown(tab?.url ?? '')}
+          onChange={(e) => setDraft(e.target.value)}
+          onFocus={(e) => e.target.select()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') go()
+            if (e.key === 'Escape') { setDraft(null); window.wb.browser.focusPage() }
+          }} />
+        {dl && (
+          <span className={`dl ${dl.state}`} title={dl.path}>
+            ⬇ {dl.name}{dl.state === 'progressing' && dl.total > 0 ? ` ${Math.round((dl.received / dl.total) * 100)}%` : dl.state === 'completed' ? ' ✓' : dl.state === 'progressing' ? '' : ' ✕'}
+          </span>
+        )}
       </div>
-      <div className="page">встроенный Chromium — шаг 4</div>
+      <div className="page" ref={page} />
     </section>
   )
 }

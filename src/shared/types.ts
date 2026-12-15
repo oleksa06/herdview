@@ -50,3 +50,16 @@ export interface HcState {
 }
 
 export type NewKind = 'shell' | 'claude' | 'codex' | 'pi'
+
+/** The browser panel's tabs, from the main process. */
+export interface BrowserTab {
+  id: number
+  url: string
+  title: string
+  favicon: string | null
+  loading: boolean
+  canBack: boolean
+  canForward: boolean
+}
+export interface Download { id: string; name: string; path: string; received: number; total: number; state: string }
+export interface BrowserState { tabs: BrowserTab[]; active: number | null; downloads: Download[] }

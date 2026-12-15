@@ -21,6 +21,13 @@ export default function App() {
   useEffect(() => void window.wb.settings.set('panel', panel ?? 'none'), [panel])
   const toggle = (p: Exclude<RightPanel, null>) => setPanel((cur) => (cur === p ? null : p))
 
+  // Commands from the browser (keys pressed inside a page, links from terminals).
+  const [addressFocus, setAddressFocus] = useState(0)
+  useEffect(() => window.wb.browser.onCommand((cmd) => {
+    if (cmd === 'show') setPanel('browser')
+    if (cmd === 'focus-address') { setPanel('browser'); setAddressFocus((n) => n + 1) }
+  }), [])
+
   // The shown space and tab; also survives restarts.
   const [sel, setSel] = useState<Selection>(
     () => (window.wb.settings.get('selection') as Selection) ?? { space: null, tab: null }
@@ -73,7 +80,7 @@ export default function App() {
         <Sidebar st={st} sel={sel} onSelect={select} onCreate={create}
           onPeek={(space, tab, addr) => { select(space, tab); setPeek(addr) }} />
         <Terminal st={st} sel={sel} onSelect={select} onCreate={create} peek={peek} onPeekClose={() => setPeek(null)} />
-        {panel === 'browser' && <Browser />}
+        {panel === 'browser' && <Browser addressFocus={addressFocus} />}
       </div>
       <StatusBar st={st} />
     </div>

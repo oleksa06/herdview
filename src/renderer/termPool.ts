@@ -1,6 +1,7 @@
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
+import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 
 /**
@@ -48,6 +49,10 @@ function create(addr: string): Entry {
   })
   const fit = new FitAddon()
   term.loadAddon(fit)
+  // Links in the output (and OSC 8 hyperlinks) open in the shared browser panel.
+  const openLink = (uri: string) => { if (/^https?:\/\//i.test(uri)) window.wb.browser.open(uri) }
+  term.loadAddon(new WebLinksAddon((_e, uri) => openLink(uri)))
+  term.options.linkHandler = { activate: (_e, uri) => openLink(uri), allowNonHttpProtocols: false }
   term.onData((d) => window.wb.pty.write(addr, d))
   term.onResize(({ cols, rows }) => window.wb.pty.resize(addr, cols, rows))
   term.attachCustomKeyEventHandler((ev) => {

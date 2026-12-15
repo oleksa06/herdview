@@ -12,13 +12,19 @@ function load(): Record<string, unknown> {
   return cache!
 }
 
+export function getSetting(key: string): unknown {
+  return load()[key] ?? null
+}
+
+export function setSetting(key: string, value: unknown): void {
+  const all = load()
+  all[key] = value
+  const tmp = file() + '.tmp'
+  writeFileSync(tmp, JSON.stringify(all, null, 2))
+  renameSync(tmp, file())
+}
+
 export function registerSettings(): void {
-  ipcMain.on('settings:get', (e, key: string) => { e.returnValue = load()[key] ?? null })
-  ipcMain.handle('settings:set', (_e, key: string, value: unknown) => {
-    const all = load()
-    all[key] = value
-    const tmp = file() + '.tmp'
-    writeFileSync(tmp, JSON.stringify(all, null, 2))
-    renameSync(tmp, file())
-  })
+  ipcMain.on('settings:get', (e, key: string) => { e.returnValue = getSetting(key) })
+  ipcMain.handle('settings:set', (_e, key: string, value: unknown) => setSetting(key, value))
 }

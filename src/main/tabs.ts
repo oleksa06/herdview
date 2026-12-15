@@ -1,0 +1,306 @@
+import {
+  app, BrowserWindow, clipboard, ipcMain, Menu, session, WebContentsView,
+  type Rectangle, type Session, type WebContents
+} from 'electron'
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { extname, basename, join } from 'node:path'
+import { getSetting, setSetting } from './settings'
+
+/** What the window's tab strip needs to know about one tab. */
+export interface TabInfo {
+  id: number
+  url: string
+  title: string
+  favicon: string | null
+  loading: boolean
+  canBack: boolean
+  canForward: boolean
+}
+
+export interface DownloadInfo { id: string; name: string; path: string; received: number; total: number; state: string }
+
+const HOME_URL = 'about:blank'
+const SEARCH = 'https://www.google.com/search?q='
+
+/** Text typed in the address bar → a URL: an address as is, anything else is a search. */
+export function toUrl(text: string): string {
+  const t = text.trim()
+  if (!t) return HOME_URL
+  if (/^[a-z][a-z0-9+.-]*:/i.test(t) && !/^localhost:\d/i.test(t)) return t
+  if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(t)) return 'http://' + t
+  if (!/\s/.test(t) && /^[^/]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(t)) return 'https://' + t
+  return SEARCH + encodeURIComponent(t)
+}
+
+/**
+ * The browser panel: one WebContentsView per tab in a persistent profile of its own,
+ * laid over the panel's page area at the bounds the window reports.
+ */
+export class Tabs {
+  private win: BrowserWindow
+  private ses: Session
+  private views = new Map<number, WebContentsView>()
+  private order: number[] = []
+  private active: number | null = null
+  private bounds: Rectangle | null = null // null: the panel is hidden
+  private shown: WebContentsView | null = null
+  private downloads = new Map<string, DownloadInfo>()
+  private emitTimer: NodeJS.Timeout | null = null
+
+  constructor(win: BrowserWindow) {
+    this.win = win
+    this.ses = session.fromPartition('persist:browser')
+    // Sites treat "Electron" in the user agent as an unknown browser; look like the Chrome it is.
+    this.ses.setUserAgent(this.ses.getUserAgent().replace(/\s(Electron|workbench)\/\S+/g, ''))
+    this.ses.on('will-download', (_e, item) => {
+      const id = String(Date.now()) + Math.random().toString(16).slice(2, 6)
+      const path = uniquePath(join(app.getPath('downloads') || join(homedir(), 'Downloads'), item.getFilename()))
+      item.setSavePath(path)
+      const info: DownloadInfo = { id, name: basename(path), path, received: 0, total: item.getTotalBytes(), state: 'progressing' }
+      this.downloads.set(id, info)
+      const upd = () => { info.received = item.getReceivedBytes(); info.total = item.getTotalBytes(); this.changed() }
+      item.on('updated', (_ev, state) => { info.state = state; upd() })
+      item.once('done', (_ev, state) => { info.state = state; upd() })
+      upd()
+    })
+  }
+
+  /** Reopen the tabs of the last run, or one empty tab. */
+  restore(): void {
+    const saved = (getSetting('browser.tabs') as { urls: string[]; active: number } | null) ?? null
+    const urls = saved?.urls?.length ? saved.urls : [HOME_URL]
+    const ids = urls.map((u) => this.create(u, false))
+    this.select(ids[Math.min(saved?.active ?? 0, ids.length - 1)])
+  }
+
+  private wire(view: WebContentsView, id: number): void {
+    const wc = view.webContents
+    const upd = () => this.changed()
+    wc.on('did-start-loading', upd)
+    wc.on('did-stop-loading', upd)
+    wc.on('did-navigate', upd)
+    wc.on('did-navigate-in-page', upd)
+    // A page that can't load shows why, instead of silently staying on the last one.
+    wc.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.url.startsWith('data:')) (view as any).failed = null })
+    wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
+      if (!isMainFrame || code === -3) return // -3: aborted by a newer navigation
+      ;(view as any).failed = url
+      wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(errorPage(url, desc, code))).catch(() => {})
+    })
+    wc.on('page-title-updated', upd)
+    wc.on('page-favicon-updated', (_e, icons) => { (view as any).favicon = icons[0] ?? null; upd() })
+    // window.close() from a page (an OAuth popup when it's done) destroys it: drop its tab.
+    // Never touch views from inside the destruction itself: do it on the next turn.
+    wc.on('destroyed', () => setImmediate(() => this.close(id)))
+    // Every new window becomes a tab. Allowing it (rather than opening the URL ourselves)
+    // keeps window.opener, which OAuth popups need to hand the result back.
+    wc.setWindowOpenHandler((details) => {
+      if (details.disposition === 'background-tab') {
+        this.create(details.url, false)
+        return { action: 'deny' }
+      }
+      return {
+        action: 'allow',
+        outlivesOpener: true,
+        createWindow: (options) => {
+          const child = new WebContentsView({ webPreferences: options.webPreferences, webContents: (options as any).webContents })
+          const childId = this.adopt(child, id)
+          this.select(childId)
+          return child.webContents
+        }
+      }
+    })
+    wc.on('before-input-event', (e, input) => this.shortcut(e, input, id))
+    wc.on('context-menu', (_e, p) => this.contextMenu(wc, p))
+  }
+
+  private adopt(view: WebContentsView, after?: number): number {
+    const id = view.webContents.id
+    view.setBackgroundColor('#FFFFFF')
+    this.views.set(id, view)
+    const at = after != null ? this.order.indexOf(after) : -1
+    if (at >= 0) this.order.splice(at + 1, 0, id)
+    else this.order.push(id)
+    this.wire(view, id)
+    this.changed()
+    return id
+  }
+
+  create(url: string, focus = true): number {
+    const view = new WebContentsView({
+      webPreferences: { session: this.ses, sandbox: true, contextIsolation: true, nodeIntegration: false }
+    })
+    const id = this.adopt(view, focus && this.active != null ? this.active : undefined)
+    view.webContents.loadURL(toUrl(url)).catch(() => {})
+    if (focus) this.select(id)
+    return id
+  }
+
+  select(id: number): void {
+    if (!this.views.has(id)) return
+    this.active = id
+    this.layout()
+    this.changed()
+  }
+
+  close(id: number): void {
+    const view = this.views.get(id)
+    if (!view) return
+    const i = this.order.indexOf(id)
+    this.forget(id)
+    // A page that closed itself has no webContents left on its view.
+    const wc = live(view)
+    if (wc) setImmediate(() => { if (!wc.isDestroyed()) wc.close() })
+    if (!this.order.length) this.create(HOME_URL)
+    else if (this.active === id || this.active == null) this.select(this.order[Math.min(i, this.order.length - 1)])
+  }
+
+  private forget(id: number): void {
+    const view = this.views.get(id)
+    if (!view) return
+    if (this.shown === view) { this.win.contentView.removeChildView(view); this.shown = null }
+    this.views.delete(id)
+    this.order = this.order.filter((x) => x !== id)
+    if (this.active === id) this.active = null
+    this.changed()
+  }
+
+  /** Show the active tab at the panel's page area, or nothing while the panel is hidden. */
+  setBounds(b: Rectangle | null): void {
+    this.bounds = b && b.width > 0 && b.height > 0 ? b : null
+    this.layout()
+  }
+
+  private layout(): void {
+    const view = this.active != null ? this.views.get(this.active) ?? null : null
+    const want = this.bounds ? view : null
+    if (this.shown && this.shown !== want) this.win.contentView.removeChildView(this.shown)
+    if (want) {
+      if (this.shown !== want) this.win.contentView.addChildView(want)
+      want.setBounds(roundRect(this.bounds!))
+    }
+    this.shown = want
+  }
+
+  navigate(id: number, action: 'back' | 'forward' | 'reload' | 'stop' | string): void {
+    const wc = live(this.views.get(id))
+    if (!wc) return
+    const h = wc.navigationHistory
+    if (action === 'back') h.canGoBack() && h.goBack()
+    else if (action === 'forward') h.canGoForward() && h.goForward()
+    else if (action === 'reload') wc.reload()
+    else if (action === 'stop') wc.stop()
+    else wc.loadURL(toUrl(action)).catch(() => {})
+  }
+
+  focusPage(): void {
+    if (this.active != null) live(this.views.get(this.active))?.focus()
+  }
+
+  activeId(): number | null { return this.active }
+  webContentsOf(id: number): WebContents | undefined { return live(this.views.get(id)) ?? undefined }
+
+  list(): TabInfo[] {
+    return this.order.filter((id) => live(this.views.get(id))).map((id) => {
+      const view = this.views.get(id)!
+      const wc = view.webContents
+      const failed: string | null = (view as any).failed ?? null
+      return {
+        id,
+        url: failed && wc.getURL().startsWith('data:') ? failed : wc.getURL(),
+        title: wc.getTitle() || wc.getURL(),
+        favicon: (view as any).favicon ?? null,
+        loading: wc.isLoading(),
+        canBack: wc.navigationHistory.canGoBack(),
+        canForward: wc.navigationHistory.canGoForward()
+      }
+    })
+  }
+
+  state() {
+    return { tabs: this.list(), active: this.active, downloads: [...this.downloads.values()].slice(-5) }
+  }
+
+  private changed(): void {
+    if (this.emitTimer) return
+    this.emitTimer = setTimeout(() => {
+      this.emitTimer = null
+      if (this.win.isDestroyed()) return
+      this.win.webContents.send('tabs:state', this.state())
+      const urls = this.list().map((t) => t.url).filter((u) => u && !u.startsWith('devtools:'))
+      setSetting('browser.tabs', { urls, active: Math.max(0, this.order.indexOf(this.active ?? -1)) })
+    }, 50)
+  }
+
+  /** Browser keys work while a page has the keyboard too. */
+  private shortcut(e: Electron.Event, input: Electron.Input, id: number): void {
+    if (input.type !== 'keyDown') return
+    const ctrl = input.control || input.meta
+    const k = input.key.toLowerCase()
+    const send = (cmd: string) => { e.preventDefault(); this.win.webContents.send('tabs:command', cmd) }
+    if (ctrl && !input.shift && k === 't') { e.preventDefault(); this.create(HOME_URL); send('focus-address') }
+    else if (ctrl && !input.shift && k === 'w') { e.preventDefault(); this.close(id) }
+    else if (ctrl && !input.shift && k === 'l') send('focus-address')
+    else if ((ctrl && k === 'r') || k === 'f5') { e.preventDefault(); this.navigate(id, 'reload') }
+    else if (input.alt && k === 'arrowleft') { e.preventDefault(); this.navigate(id, 'back') }
+    else if (input.alt && k === 'arrowright') { e.preventDefault(); this.navigate(id, 'forward') }
+    else if (ctrl && input.shift && k === 'p') send('palette')
+    else if (k === 'f12') { e.preventDefault(); live(this.views.get(id))?.toggleDevTools() }
+  }
+
+  private contextMenu(wc: WebContents, p: Electron.ContextMenuParams): void {
+    const items: Electron.MenuItemConstructorOptions[] = []
+    if (p.linkURL) {
+      items.push(
+        { label: 'Открыть ссылку в новой вкладке', click: () => this.create(p.linkURL, false) },
+        { label: 'Копировать адрес ссылки', click: () => clipboard.writeText(p.linkURL) },
+        { type: 'separator' }
+      )
+    }
+    if (p.isEditable) items.push({ role: 'cut', label: 'Вырезать' }, { role: 'copy', label: 'Копировать' }, { role: 'paste', label: 'Вставить' }, { type: 'separator' })
+    else if (p.selectionText) items.push({ role: 'copy', label: 'Копировать' }, { type: 'separator' })
+    items.push(
+      { label: 'Назад', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
+      { label: 'Вперёд', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
+      { label: 'Обновить', click: () => wc.reload() },
+      { type: 'separator' },
+      { label: 'Исследовать элемент', click: () => wc.inspectElement(p.x, p.y) }
+    )
+    Menu.buildFromTemplate(items).popup({ window: this.win })
+  }
+}
+
+function errorPage(url: string, desc: string, code: number): string {
+  const esc = (x: string) => x.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+  return `<!doctype html><title>Не открылось</title><body style="font:14px system-ui;background:#16171A;color:#B4B2AC;padding:48px">
+<h2 style="color:#ECEAE4;font-weight:600">Страница не открылась</h2><p style="font-family:monospace">${esc(url)}</p>
+<p>${esc(desc)} (${code})</p></body>`
+}
+
+/** The view's page, unless it is gone (closed by itself or crashed away). */
+function live(view: WebContentsView | undefined | null): WebContents | null {
+  const wc = view?.webContents
+  return wc && !wc.isDestroyed() ? wc : null
+}
+
+function roundRect(r: Rectangle): Rectangle {
+  return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }
+}
+
+/** ~/Downloads/name.ext, or name (1).ext if that exists. */
+function uniquePath(p: string): string {
+  if (!existsSync(p)) return p
+  const ext = extname(p), stem = p.slice(0, p.length - ext.length)
+  for (let i = 1; ; i++) if (!existsSync(`${stem} (${i})${ext}`)) return `${stem} (${i})${ext}`
+}
+
+export function registerTabs(tabs: Tabs): void {
+  ipcMain.handle('tabs:state', () => tabs.state())
+  ipcMain.handle('tabs:create', (_e, url: string) => tabs.create(url ?? HOME_URL))
+  ipcMain.handle('tabs:select', (_e, id: number) => tabs.select(id))
+  ipcMain.handle('tabs:close', (_e, id: number) => tabs.close(id))
+  ipcMain.handle('tabs:navigate', (_e, id: number, action: string) => tabs.navigate(id, action))
+  ipcMain.on('tabs:bounds', (_e, b: Rectangle | null) => tabs.setBounds(b))
+  ipcMain.handle('tabs:focus-page', () => tabs.focusPage())
+}

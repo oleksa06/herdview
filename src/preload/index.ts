@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { HcState, NewKind } from '../shared/types'
+import type { BrowserState, HcState, NewKind } from '../shared/types'
 
 // Narrow API surface for the renderer; grows with each step.
 const api = {
@@ -19,6 +19,27 @@ const api = {
     seen: (addr: string): Promise<void> => ipcRenderer.invoke('hc:seen', addr),
     kill: (addr: string): Promise<void> => ipcRenderer.invoke('hc:kill', addr),
     split: (addr: string): Promise<string> => ipcRenderer.invoke('hc:split', addr)
+  },
+  browser: {
+    state: (): Promise<BrowserState> => ipcRenderer.invoke('tabs:state'),
+    onState: (cb: (st: BrowserState) => void): (() => void) => {
+      const h = (_e: unknown, st: BrowserState) => cb(st)
+      ipcRenderer.on('tabs:state', h)
+      return () => ipcRenderer.off('tabs:state', h)
+    },
+    onCommand: (cb: (cmd: string) => void): (() => void) => {
+      const h = (_e: unknown, cmd: string) => cb(cmd)
+      ipcRenderer.on('tabs:command', h)
+      return () => ipcRenderer.off('tabs:command', h)
+    },
+    create: (url?: string): Promise<number> => ipcRenderer.invoke('tabs:create', url),
+    select: (id: number): Promise<void> => ipcRenderer.invoke('tabs:select', id),
+    close: (id: number): Promise<void> => ipcRenderer.invoke('tabs:close', id),
+    navigate: (id: number, action: string): Promise<void> => ipcRenderer.invoke('tabs:navigate', id, action),
+    bounds: (b: { x: number; y: number; width: number; height: number } | null): void => ipcRenderer.send('tabs:bounds', b),
+    focusPage: (): Promise<void> => ipcRenderer.invoke('tabs:focus-page'),
+    /** Open a URL in a new tab of the shared browser and show the panel. */
+    open: (url: string): Promise<void> => ipcRenderer.invoke('browser:open', url)
   },
   pty: {
     open: (addr: string, cols: number, rows: number): Promise<void> => ipcRenderer.invoke('pty:open', addr, cols, rows),
