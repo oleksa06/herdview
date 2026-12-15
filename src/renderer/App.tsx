@@ -25,7 +25,10 @@ export default function App() {
   const [sel, setSel] = useState<Selection>(
     () => (window.wb.settings.get('selection') as Selection) ?? { space: null, tab: null }
   )
+  // A sub-agent shown over the panes (Herdr's peek); any other selection hides it.
+  const [peek, setPeek] = useState<string | null>(null)
   const select = (space: string, tab: string) => {
+    setPeek(null)
     const next = { space, tab }
     setSel(next)
     window.wb.settings.set('selection', next)
@@ -67,8 +70,9 @@ export default function App() {
         <button className={`ttab ${panel === 'browser' ? 'on' : ''}`} onClick={() => toggle('browser')}>Browser</button>
       </header>
       <div className="cols">
-        <Sidebar st={st} sel={sel} onSelect={select} onCreate={create} />
-        <Terminal st={st} sel={sel} onSelect={select} onCreate={create} />
+        <Sidebar st={st} sel={sel} onSelect={select} onCreate={create}
+          onPeek={(space, tab, addr) => { select(space, tab); setPeek(addr) }} />
+        <Terminal st={st} sel={sel} onSelect={select} onCreate={create} peek={peek} onPeekClose={() => setPeek(null)} />
         {panel === 'browser' && <Browser />}
       </div>
       <StatusBar st={st} />

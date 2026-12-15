@@ -93,7 +93,7 @@ button:disabled { cursor: default; opacity: .5; }
 
 .term { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--win); }
 .tabbar { display: flex; align-items: flex-end; gap: 2px; height: 36px; padding: 0 8px; background: var(--bar); border-bottom: 1px solid var(--line); }
-.wtab { display: flex; align-items: center; gap: 8px; max-width: 220px; height: 30px; padding: 0 12px; border-radius: 7px 7px 0 0; font-size: 12.5px; color: var(--mute); white-space: nowrap; overflow: hidden; }
+.wtab { display: flex; align-items: center; gap: 8px; max-width: 240px; height: 30px; padding: 0 6px 0 12px; cursor: pointer; border-radius: 7px 7px 0 0; font-size: 12.5px; color: var(--mute); white-space: nowrap; overflow: hidden; }
 .wtab:hover { color: var(--ink); }
 .wtab.on { color: var(--ink); background: var(--win); box-shadow: inset 0 1px 0 var(--line), inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); }
 .wtab-add { position: relative; align-self: center; }
@@ -141,3 +141,11 @@ button:disabled { cursor: default; opacity: .5; }
 ::-webkit-scrollbar-thumb { background: #2E3137; border-radius: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 .xterm .xterm-viewport::-webkit-scrollbar { display: none; }
+.wtitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wclose { width: 18px; height: 18px; border-radius: 4px; font-size: 10px; color: var(--dim); visibility: hidden; flex: none; }
+.wtab:hover .wclose, .wtab.on .wclose { visibility: visible; }
+.wclose:hover { color: var(--ink); background: #26282D; }
+.panes { position: relative; }
+.peek { position: absolute; inset: 24px 32px; display: flex; z-index: 5; box-shadow: 0 20px 60px rgba(0,0,0,.6); border-radius: 6px; }
+.peek .pane { border-color: var(--line2); }
+.pdismiss { width: auto; padding: 0 8px; font-size: 11px; }

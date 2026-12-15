@@ -13,6 +13,7 @@ interface Props {
   sel: Selection
   onSelect: (space: string, tab: string) => void
   onCreate: (kind: NewKind, space?: string) => void
+  onPeek: (space: string, tab: string, addr: string) => void
 }
 
 type View = 'projects' | 'sessions'
@@ -34,7 +35,7 @@ function Dot({ t, status }: { t: HcTerminal | undefined; status: Status | null }
   return <span className={`dot ${status === 'working' ? 'pulse' : ''}`} style={{ background: p.agent ? p.color : 'var(--line2)' }} />
 }
 
-export default function Sidebar({ st, sel, onSelect, onCreate }: Props) {
+export default function Sidebar({ st, sel, onSelect, onCreate, onPeek }: Props) {
   const now = useNow()
   const [view, setView] = useState<View>(() => (window.wb.settings.get('sidebar.view') as View) ?? 'projects')
   const [menu, setMenu] = useState<string | null>(null) // space id, or 'new' for a new space
@@ -61,7 +62,7 @@ export default function Sidebar({ st, sel, onSelect, onCreate }: Props) {
         </div>
         {kids.map(({ t, depth }) => (
           <div key={t.address} className="row sub" style={{ paddingLeft: 18 + depth * 14 }}
-            onClick={() => onSelect(space.id, tab.id)} title={t.address}>
+            onClick={() => onPeek(space.id, tab.id, t.address)} title={`${t.address} — подсмотреть`}>
             <span className="tree">└</span>
             <Dot t={t} status={statusOf(t)} />
             <span className="rname">{t.name || programOf(t).label}</span>

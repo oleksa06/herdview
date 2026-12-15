@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { HcState, LayoutNode, NewKind } from '../shared/types'
+import type { HcState, LayoutNode, NewKind, Tab } from '../shared/types'
 import NewMenu from './NewMenu'
 import type { Selection } from './Sidebar'
 import TermPane from './TermPane'
@@ -10,10 +10,23 @@ interface Props {
   sel: Selection
   onSelect: (space: string, tab: string) => void
   onCreate: (kind: NewKind, space?: string) => void
+  /** A sub-agent shown over the panes for a look (it has no pane of its own). */
+  peek: string | null
+  onPeekClose: () => void
+}
+
+/** Closing a tab ends its terminals (their helpers end with them); Herdr then drops the tab. */
+function closeTab(tab: Tab, st: HcState): void {
+  const agents = tab.terminals.map((a) => st.terminals[a]).filter((t) => programOf(t).agent)
+  if (agents.length) {
+    const names = agents.map((t) => `${programOf(t).label} (${t.address})`).join(', ')
+    if (!window.confirm(`Закрыть вкладку? Завершатся: ${names}.`)) return
+  }
+  for (const a of tab.terminals) window.wb.hc.kill(a)
 }
 
 /** The tab bar of the shown space and, below it, the selected tab's terminals (xterm: step 3). */
-export default function Terminal({ st, sel, onSelect, onCreate }: Props) {
+export default function Terminal({ st, sel, onSelect, onCreate, peek, onPeekClose }: Props) {
   const [menu, setMenu] = useState(false)
   const space = st.spaces.find((s) => s.id === sel.space)
   const tab = space?.tabs.find((t) => t.id === sel.tab)
@@ -47,12 +60,16 @@ export default function Terminal({ st, sel, onSelect, onCreate }: Props) {
           const status = tabStatus(t, st)
           const lead = st.terminals[t.terminals[0]]
           return (
-            <button key={t.id} className={`wtab ${t.id === sel.tab ? 'on' : ''}`} onClick={() => onSelect(space.id, t.id)}>
+            <div key={t.id} role="button" className={`wtab ${t.id === sel.tab ? 'on' : ''}`}
+              onClick={() => onSelect(space.id, t.id)}
+              onAuxClick={(e) => { if (e.button === 1) closeTab(t, st) }}>
               <span className={`dot ${status === 'working' ? 'pulse' : ''}`}
                 style={{ background: programOf(lead).agent ? programOf(lead).color : 'var(--line2)' }} />
-              {tabTitle(t, i, st)}
+              <span className="wtitle">{tabTitle(t, i, st)}</span>
               {status === 'blocked' && <span className="badge blocked">!</span>}
-            </button>
+              <button className="wclose" title="Закрыть вкладку (средняя кнопка мыши — тоже)"
+                onClick={(e) => { e.stopPropagation(); closeTab(t, st) }}>✕</button>
+            </div>
           )
         })}
         {space && !space.loose && (
@@ -63,7 +80,14 @@ export default function Terminal({ st, sel, onSelect, onCreate }: Props) {
         )}
       </div>
       {tab?.layout ? (
-        <div className="panes">{render(tab.layout)}</div>
+        <div className="panes">
+          {render(tab.layout)}
+          {peek && st.terminals[peek]?.state === 'live' && (
+            <div className="peek">
+              <TermPane st={st} address={peek} focused onFocus={() => {}} canClose={false} onDismiss={onPeekClose} />
+            </div>
+          )}
+        </div>
       ) : (
         <div className="tplaceholder">Выбери вкладку слева или открой новую</div>
       )}
