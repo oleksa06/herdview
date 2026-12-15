@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { BrowserState } from '../shared/types'
+import type { BrowserState, HcState } from '../shared/types'
+import { tabAgent } from './model'
+import { useNow } from './useHc'
 
 const EMPTY: BrowserState = { tabs: [], active: null, downloads: [] }
 const shown = (url: string) => (url === 'about:blank' ? '' : url)
@@ -8,7 +10,15 @@ const shown = (url: string) => (url === 'about:blank' ? '' : url)
  * Tab strip, address bar and the page area. The page itself is a native WebContentsView
  * that the main process lays over `.page` at the bounds reported from here.
  */
-export default function Browser({ addressFocus }: { addressFocus: number }) {
+interface Props {
+  addressFocus: number
+  hc: HcState
+  /** Show an agent's terminal (from the "working in this tab" bar). */
+  onShowTerminal: (addr: string) => void
+}
+
+export default function Browser({ addressFocus, hc, onShowTerminal }: Props) {
+  const now = useNow(2000)
   const [st, setSt] = useState<BrowserState>(EMPTY)
   const page = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -57,6 +67,7 @@ export default function Browser({ addressFocus }: { addressFocus: number }) {
             onClick={() => window.wb.browser.select(t.id)}
             onAuxClick={(e) => { if (e.button === 1) window.wb.browser.close(t.id) }}>
             {t.loading ? <span className="bspin" /> : t.favicon ? <img className="bfav" src={t.favicon} alt="" /> : <span className="bfav none" />}
+            {(() => { const a = tabAgent(t.agent, hc, now); return a && <span className="dot pulse" title={`${a.label} работает в этой вкладке`} style={{ background: a.color }} /> })()}
             <span className="btitle">{t.title && t.title !== 'about:blank' ? t.title : 'Новая вкладка'}</span>
             <button className="wclose" title="Закрыть вкладку"
               onClick={(e) => { e.stopPropagation(); window.wb.browser.close(t.id) }}>✕</button>
@@ -85,6 +96,19 @@ export default function Browser({ addressFocus }: { addressFocus: number }) {
         )}
       </div>
       <div className="page" ref={page} />
+      {(() => {
+        // Nothing is locked: this only says who else is clicking here.
+        const a = tab && tabAgent(tab.agent, hc, now)
+        if (!a) return null
+        return (
+          <div className="bbanner" style={{ ['--agent' as string]: a.color }}>
+            <span className="dot pulse" style={{ background: a.color }} />
+            <span>{a.label} работает в этой вкладке</span>
+            {a.terminal && <span className="baddr">{a.terminal}</span>}
+            {a.terminal && <button className="bjump" onClick={() => onShowTerminal(a.terminal!)}>к терминалу</button>}
+          </div>
+        )
+      })()}
     </section>
   )
 }

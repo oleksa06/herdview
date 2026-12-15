@@ -12,10 +12,11 @@ click in it whenever they like; nothing is locked. Don't fight them for a page.
 ## The browser
 
 - CDP endpoint: `http://127.0.0.1:9222` (you only see the browser tabs, not the app).
-- With **agent-browser** (CLI), always pass `--cdp 9222`:
-  `agent-browser --cdp 9222 open <url>`, `agent-browser --cdp 9222 snapshot -i`,
-  `agent-browser --cdp 9222 click @e2`, `agent-browser --cdp 9222 fill @e3 "text"`.
-  Take a new snapshot after every navigation. `agent-browser --cdp 9222 tab` lists tabs.
+- With **agent-browser** (CLI), always pass `--cdp 9222 --session "$HC_TERMINAL_ID"`
+  (your own session, so the user sees that it's you working in the tab):
+  `agent-browser --cdp 9222 --session "$HC_TERMINAL_ID" open <url>`, then `snapshot -i`,
+  `click @e2`, `fill @e3 "text"` with the same two flags. Snapshot again after every
+  navigation. `tab` lists tabs.
 - With the **browser** MCP tools (Playwright), just use them: they are already on this browser.
 - `close` only lets go of the browser; the user's browser stays open.
 

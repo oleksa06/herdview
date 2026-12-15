@@ -1,6 +1,7 @@
 import http from 'node:http'
 import { WebSocket, WebSocketServer } from 'ws'
 import type { WebContents } from 'electron'
+import { terminalOfPeer } from './peer'
 
 /**
  * CDP for agents on 127.0.0.1:9222, in front of Electron's own debugging port (random,
@@ -17,13 +18,14 @@ export interface TabsApi {
 }
 
 type Json = Record<string, any>
+interface Who { terminal: string | null; ready: Promise<void> }
 
 export class CdpProxy {
   private hiddenIds = new Set<string>()
   private hiddenUrlPrefixes: string[] = ['devtools://']
-  /** Last time an agent sent a command to each tab (target id → ms). */
-  readonly activity = new Map<string, number>()
-  onActivity: ((targetId: string) => void) | null = null
+  /** Who last sent a command to each tab, and when (target id → hc terminal or null, ms). */
+  readonly activity = new Map<string, { terminal: string | null; at: number }>()
+  onActivity: ((targetId: string, terminal: string | null) => void) | null = null
 
   constructor(private upstreamPort: () => number | null, private tabs: TabsApi) {}
 
@@ -42,10 +44,14 @@ export class CdpProxy {
     return this.hiddenUrlPrefixes.some((p) => p && url.startsWith(p))
   }
 
-  private touch(targetId: string | undefined): void {
+  private touch(targetId: string | undefined, who: Who): void {
     if (!targetId) return
-    this.activity.set(targetId, Date.now())
-    this.onActivity?.(targetId)
+    const at = Date.now()
+    // Report once we know which terminal the client runs in (looked up on connect).
+    who.ready.then(() => {
+      this.activity.set(targetId, { terminal: who.terminal, at })
+      this.onActivity?.(targetId, who.terminal)
+    })
   }
 
   listen(port: number): Promise<void> {
@@ -59,10 +65,15 @@ export class CdpProxy {
       if (!up || !m) { socket.destroy(); return }
       const [, kind, id] = m
       if (kind === 'page' && this.hiddenIds.has(id)) { socket.destroy(); return }
+      // Which agent this is: the hc terminal its process runs in (looked up once per connection).
+      const who: Who = { terminal: null, ready: Promise.resolve() }
+      if (req.socket.remotePort) {
+        who.ready = terminalOfPeer(req.socket.remotePort).then((t) => { who.terminal = t }, () => {})
+      }
       wss.handleUpgrade(req, socket, head, (client) => {
         const upstream = new WebSocket(`ws://127.0.0.1:${up}${req.url}`, { perMessageDeflate: false, maxPayload: 512 * 1024 * 1024 })
-        if (kind === 'browser') this.browserSession(client, upstream)
-        else this.pageSession(client, upstream, id)
+        if (kind === 'browser') this.browserSession(client, upstream, who)
+        else this.pageSession(client, upstream, id, who)
       })
     })
     return new Promise((resolve, reject) => {
@@ -112,12 +123,12 @@ export class CdpProxy {
   }
 
   // ---- a page's own endpoint: a plain pipe, counted as activity on that tab ----
-  private pageSession(client: WebSocket, upstream: WebSocket, targetId: string): void {
+  private pageSession(client: WebSocket, upstream: WebSocket, targetId: string, who: Who): void {
     const queue: string[] = []
     upstream.on('open', () => { for (const m of queue) upstream.send(m); queue.length = 0 })
     // CDP speaks text frames only: pass messages on as text.
     client.on('message', (m) => {
-      this.touch(targetId)
+      this.touch(targetId, who)
       const text = m.toString()
       if (upstream.readyState === WebSocket.OPEN) upstream.send(text); else queue.push(text)
     })
@@ -128,7 +139,7 @@ export class CdpProxy {
   }
 
   // ---- the browser endpoint: filter targets, emulate what Electron lacks ----
-  private browserSession(client: WebSocket, upstream: WebSocket): void {
+  private browserSession(client: WebSocket, upstream: WebSocket, who: Who): void {
     const hiddenSessions = new Set<string>()
     const sessionTarget = new Map<string, string>() // shown session → target id
     const queue: string[] = []
@@ -166,7 +177,7 @@ export class CdpProxy {
         toClient({ id, sessionId, error: { code: -32000, message: 'No such session' } })
         return
       }
-      if (sessionId) this.touch(sessionTarget.get(sessionId))
+      if (sessionId) this.touch(sessionTarget.get(sessionId), who)
 
       switch (method) {
         case 'Target.createTarget': {
@@ -189,7 +200,7 @@ export class CdpProxy {
             return
           }
           if (method === 'Target.activateTarget') this.tabs.activateTarget(params.targetId)
-          if (method !== 'Target.getTargetInfo') this.touch(params.targetId)
+          if (method !== 'Target.getTargetInfo') this.touch(params.targetId, who)
           break
         case 'Target.attachToBrowserTarget':
           break

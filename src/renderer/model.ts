@@ -86,5 +86,27 @@ export function since(ms: number | null | undefined, now: number): string {
 }
 
 export function agentCount(st: HcState): number {
-  return Object.values(st.terminals).filter((t) => t.state === 'live' && t.status).length
+  return Object.values(st.terminals).filter((t) => t.state === 'live' && (t.status || programOf(t).agent)).length
+}
+
+/** An agent is working in a browser tab: it acted there just now, or it's mid-turn and did recently. */
+export function tabAgent(agent: { terminal: string | null; at: number } | null, st: HcState, now: number):
+  { label: string; color: string; terminal: string | null } | null {
+  if (!agent) return null
+  const t = agent.terminal ? st.terminals[agent.terminal] : undefined
+  const age = now - agent.at
+  const working = statusOf(t) === 'working'
+  if (!(age < 20_000 || (working && age < 180_000))) return null
+  const p = t ? programOf(t) : null
+  return { label: p?.agent ? p.label : 'Агент', color: p?.agent ? p.color : 'var(--claude)', terminal: agent.terminal }
+}
+
+/** Where a terminal lives: its own tab, or the tab of the agent that started it. */
+export function placeOf(addr: string, st: HcState): { space: string; tab: string; helper: boolean } | null {
+  let a: string | null = addr
+  for (let i = 0; a && i < 10; i++) {
+    for (const s of st.spaces) for (const t of s.tabs) if (t.terminals.includes(a)) return { space: s.id, tab: t.id, helper: a !== addr }
+    a = st.terminals[a]?.parent ?? null
+  }
+  return null
 }

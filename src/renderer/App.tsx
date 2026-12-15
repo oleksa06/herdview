@@ -6,7 +6,7 @@ import Browser from './Browser'
 import Files from './Files'
 import Changes from './Changes'
 import StatusBar from './StatusBar'
-import { leadOf } from './model'
+import { leadOf, placeOf } from './model'
 import { useHc } from './useHc'
 import { prune } from './termPool'
 
@@ -52,6 +52,14 @@ export default function App() {
     if (lead) window.wb.hc.seen(lead.address)
   }
 
+  // Jump to a terminal (from the browser's "agent works here" bar); a helper opens as a peek.
+  const showTerminal = (addr: string) => {
+    const p = placeOf(addr, st)
+    if (!p) return
+    select(p.space, p.tab)
+    if (p.helper) setPeek(addr)
+  }
+
   // A terminal we just opened: show its tab as soon as it appears.
   const pending = useRef<string | null>(null)
   const create = async (kind: NewKind, space?: string) => {
@@ -89,7 +97,7 @@ export default function App() {
         <Terminal st={st} sel={sel} onSelect={select} onCreate={create} peek={peek} onPeekClose={() => setPeek(null)} onActive={setActive} />
         {panel === 'files' && <Files cwd={activeCwd} home={st.home} />}
         {panel === 'changes' && <Changes cwd={activeCwd} />}
-        {panel === 'browser' && <Browser addressFocus={addressFocus} />}
+        {panel === 'browser' && <Browser addressFocus={addressFocus} hc={st} onShowTerminal={showTerminal} />}
       </div>
       <StatusBar st={st} />
     </div>

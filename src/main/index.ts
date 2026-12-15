@@ -9,6 +9,7 @@ import { registerTabs, Tabs } from './tabs'
 import { registerFiles } from './files'
 import { CdpProxy } from './cdp-proxy'
 import { serveActiveTab } from './active-tab'
+import { startLimits } from './limits'
 
 // An error in the main process must not stop the app behind a modal dialog: log it and go on.
 process.on('uncaughtException', (err) => console.error('[wb] uncaught', err))
@@ -78,12 +79,14 @@ app.whenReady().then(() => {
   registerHc(hc)
   registerPty()
   registerFiles()
+  startLimits()
   hc.start()
   const win = createWindow()
   const tabs = new Tabs(win)
   registerTabs(tabs)
   tabs.restore()
   const cdp = new CdpProxy(devtoolsPort, tabs)
+  cdp.onActivity = (targetId, terminal) => tabs.noteAgent(targetId, terminal)
   const uiUrl = process.env.ELECTRON_RENDERER_URL || 'file://' + join(__dirname, '../renderer/')
   win.webContents.once('did-finish-load', () => cdp.hide(win.webContents, uiUrl))
   cdp.listen(CDP_PORT)

@@ -60,6 +60,7 @@ export interface BrowserTab {
   loading: boolean
   canBack: boolean
   canForward: boolean
+  agent: { terminal: string | null; at: number } | null
 }
 export interface Download { id: string; name: string; path: string; received: number; total: number; state: string }
 export interface BrowserState { tabs: BrowserTab[]; active: number | null; downloads: Download[] }
@@ -70,3 +71,5 @@ export interface RepoStatus { root: string | null; branch: string | null; marks:
 export interface TextFile { text: string | null; error: string | null; truncated: boolean }
 export interface ChangedFile { path: string; status: FileMark; fresh: boolean; add: number; del: number; binary: boolean }
 export interface Changes { root: string | null; branch: string | null; hasHead: boolean; files: ChangedFile[]; limited: boolean; error: string | null }
+export interface LimitWindow { label: string; used: number; resetsAt: number | null }
+export interface ProviderLimits { id: 'claude' | 'codex'; name: string; at: number; windows: LimitWindow[] }

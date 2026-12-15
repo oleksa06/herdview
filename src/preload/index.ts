@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { BrowserState, Changes, FileEntry, HcState, NewKind, RepoStatus, TextFile } from '../shared/types'
+import type { BrowserState, Changes, ProviderLimits, FileEntry, HcState, NewKind, RepoStatus, TextFile } from '../shared/types'
 
 // Narrow API surface for the renderer; grows with each step.
 const api = {
@@ -55,6 +55,14 @@ const api = {
       const h = (_e: unknown, dirs: string[]) => cb(dirs)
       ipcRenderer.on('files:changed', h)
       return () => ipcRenderer.off('files:changed', h)
+    }
+  },
+  limits: {
+    get: (): Promise<ProviderLimits[]> => ipcRenderer.invoke('limits:get'),
+    on: (cb: (l: ProviderLimits[]) => void): (() => void) => {
+      const h = (_e: unknown, l: ProviderLimits[]) => cb(l)
+      ipcRenderer.on('limits', h)
+      return () => ipcRenderer.off('limits', h)
     }
   },
   pty: {

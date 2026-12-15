@@ -17,6 +17,8 @@ export interface TabInfo {
   loading: boolean
   canBack: boolean
   canForward: boolean
+  /** The agent that last acted in this tab over CDP: its hc terminal (null: unknown) and when. */
+  agent: { terminal: string | null; at: number } | null
 }
 
 export interface DownloadInfo { id: string; name: string; path: string; received: number; total: number; state: string }
@@ -217,6 +219,22 @@ export class Tabs implements TabsApi {
   }
 
   private targetIds = new WeakMap<WebContents, string>()
+  private agentOf = new Map<number, { terminal: string | null; at: number }>()
+  private lastSent = new Map<number, number>()
+
+  /** An agent sent a command to this target: mark its tab (sent to the window at most 1/s per tab). */
+  noteAgent(targetId: string, terminal: string | null): void {
+    this.tabOfTarget(targetId).then((id) => {
+      if (id == null) return
+      const now = Date.now()
+      const prev = this.agentOf.get(id)
+      this.agentOf.set(id, { terminal, at: now })
+      if (!prev || prev.terminal !== terminal || now - (this.lastSent.get(id) ?? 0) > 1000) {
+        this.lastSent.set(id, now)
+        this.changed()
+      }
+    })
+  }
 
   /** A tab's CDP target id (cached). */
   async targetOf(id: number): Promise<string | null> {
@@ -263,7 +281,8 @@ export class Tabs implements TabsApi {
         favicon: (view as any).favicon ?? null,
         loading: wc.isLoading(),
         canBack: wc.navigationHistory.canGoBack(),
-        canForward: wc.navigationHistory.canGoForward()
+        canForward: wc.navigationHistory.canGoForward(),
+        agent: this.agentOf.get(id) ?? null
       }
     })
   }

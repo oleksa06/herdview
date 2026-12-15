@@ -21,7 +21,8 @@ export function serveActiveTab(tabs: Tabs, port: number): Promise<void> {
         url: t.url,
         title: t.title,
         active: t.id === st.active,
-        loading: t.loading
+        loading: t.loading,
+        agent: t.agent
       })
       if (path === '/active') {
         const t = st.tabs.find((x) => x.id === st.active)
