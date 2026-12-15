@@ -43,4 +43,3 @@ export function chime(kind: 'done' | 'blocked', volume: number): void {
   }
 }
 
-export interface Toast { id: number; addr: string; kind: 'done' | 'blocked'; title: string; body: string; detail: string | null; color: string }

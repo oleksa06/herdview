@@ -128,10 +128,10 @@ export default function Settings({ onClose }: { onClose: () => void }) {
 
           <section>
             <h3>Notifications</h3>
-            <Row label="When an agent finishes" hint="while you aren't looking at it">
+            <Row label="When an agent finishes" hint="unless you are in that session">
               <Toggle value={p.notifyDone} onChange={(v) => set({ notifyDone: v })} />
             </Row>
-            <Row label="When an agent needs you" hint="a question, a permission, an error">
+            <Row label="When an agent needs you" hint="a question, a permission — unless you are in that session">
               <Toggle value={p.notifyBlocked} onChange={(v) => set({ notifyBlocked: v })} />
             </Row>
             <Row label="Sound">
@@ -141,7 +141,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
               <button className="set-reset" onClick={() => chime('done', p.notifyVolume)}>▶ done</button>
               <button className="set-reset" onClick={() => chime('blocked', p.notifyVolume)}>▶ needs you</button>
             </Row>
-            <Row label="Desktop notifications" hint="when workbench isn't the focused window">
+            <Row label="System notifications" hint="shown by your desktop; click one to go to the session">
               <Toggle value={p.notifyDesktop} onChange={(v) => set({ notifyDesktop: v })} />
             </Row>
           </section>

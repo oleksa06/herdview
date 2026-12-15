@@ -13,7 +13,7 @@ import { useHc } from './useHc'
 import { prune, setResizing } from './termPool'
 import Settings from './Settings'
 import { getPrefs, setPrefs, usePrefs } from './prefs'
-import { chime, type Toast } from './notify'
+import { chime } from './notify'
 
 export const RECOMMENDED_SCALE = 1.15
 
@@ -151,10 +151,10 @@ export default function App() {
     else if (sel.space) setSel({ space: null, tab: null })
   }, [st])
 
-  // ---- notifications: an agent is done (while you weren't looking) or needs you ----
-  const [toasts, setToasts] = useState<Toast[]>([])
+  // ---- notifications: an agent finished or needs you ----
+  // Looking at that session (window focused, its tab shown): nothing. Anywhere else — another
+  // session, another app: a sound and a system notification; clicking it goes there.
   const lastStatus = useRef<Map<string, Status | null> | null>(null)
-  const dismiss = (id: number) => setToasts((t) => t.filter((x) => x.id !== id))
   const notifyRef = useRef<(addr: string, kind: 'done' | 'blocked') => void>(() => {})
   notifyRef.current = (addr, kind) => {
     const p = getPrefs()
@@ -164,23 +164,17 @@ export default function App() {
     const space = place && st.spaces.find((s) => s.id === place.space)
     const tabIdx = space?.tabs.findIndex((x) => x.id === place!.tab) ?? -1
     const tab = space && tabIdx >= 0 ? space.tabs[tabIdx] : null
-    const focused = document.hasFocus()
-    const looking = focused && (peek === addr || (!!tab && tab.id === sel.tab && tab.terminals.includes(addr)))
-    if (kind === 'done' && looking) return
-    if (p.notifySound) chime(kind, p.notifyVolume)
+    const looking = document.hasFocus() && (peek === addr || (!!tab && tab.id === sel.tab && tab.terminals.includes(addr)))
     if (looking) return
+    if (p.notifySound) chime(kind, p.notifyVolume)
+    if (!p.notifyDesktop) return
     const prog = programOf(t)
     const title = `${prog.label}${tab ? ' · ' + tabTitle(tab, tabIdx, st) : ''}`
-    const body = `${kind === 'done' ? 'Finished' : 'Needs you'}${space ? ' — ' + space.name : ''}`
     // What it asks, when it says (Claude Code: "answer: Which colour…? (Red · Blue)").
     const detail = kind === 'blocked' && t?.status?.msg ? t.status.msg.replace(/^answer:\s*/i, '') : null
-    const id = Date.now() + Math.random()
-    setToasts((list) => [...list.filter((x) => x.addr !== addr).slice(-3), { id, addr, kind, title, body, detail, color: prog.color }])
-    setTimeout(() => dismiss(id), kind === 'blocked' ? 20000 : 9000)
-    if (!focused && p.notifyDesktop && 'Notification' in window) {
-      const n = new Notification(title, { body: detail ? `${body}\n${detail}` : body, silent: true, tag: addr })
-      n.onclick = () => { window.wb.win.focus(); showTerminal(addr); dismiss(id) }
-    }
+    const body = [`${kind === 'done' ? 'Finished' : 'Needs you'}${space ? ' — ' + space.name : ''}`, detail].filter(Boolean).join('\n')
+    const n = new Notification(title, { body, silent: true, tag: addr })
+    n.onclick = () => { window.wb.win.focus(); showTerminal(addr) }
   }
   useEffect(() => {
     if (!st.connected) return
@@ -196,19 +190,6 @@ export default function App() {
       else if (s === 'done' && was === 'working') notifyRef.current(addr, 'done')
     }
   }, [st])
-  const toastView = toasts.length > 0 && (
-    <div className="toasts">
-      {toasts.map((x) => (
-        <div key={x.id} className={`toast ${x.kind}`} style={{ ['--agent' as string]: x.color }}
-          onClick={() => { showTerminal(x.addr); dismiss(x.id) }}>
-          <span className="toast-dot" />
-          <div className="toast-text"><b>{x.title}</b><span>{x.body}</span>{x.detail && <em>{x.detail}</em>}</div>
-          <button className="pbtn" title="Dismiss" onClick={(e) => { e.stopPropagation(); dismiss(x.id) }}>✕</button>
-        </div>
-      ))}
-    </div>
-  )
-
   // ---- commands: keys (here and from inside pages) and the palette run these ----
   const space = st.spaces.find((s) => s.id === sel.space)
   const realSpace = space && !space.loose ? space.id : undefined
@@ -341,9 +322,7 @@ export default function App() {
           {!rail && <Resizer onStart={startDrag} onEnd={endDrag}
             onDrag={(dx) => dragTo('sidebar', clamp(dragStart.current.sidebar + dx, 160, 520))} />}
         </>}
-        <Terminal st={st} sel={sel} onSelect={select} onCreate={create} peek={peek} onPeekClose={() => setPeek(null)} onActive={setActive}>
-          {toastView}
-        </Terminal>
+        <Terminal st={st} sel={sel} onSelect={select} onCreate={create} peek={peek} onPeekClose={() => setPeek(null)} onActive={setActive} />
         {panel && <Resizer onStart={startDrag} onEnd={endDrag}
           onDrag={(dx) => dragTo(panel, clamp(dragStart.current[panel] - dx, 260, window.innerWidth / zoom - 420))} />}
         {panel === 'files' && <Files cwd={activeCwd} home={st.home} width="var(--w-right)" />}
