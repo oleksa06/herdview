@@ -248,6 +248,7 @@ export class Tabs implements TabsApi {
   }
 
   activeId(): number | null { return this.active }
+  panelVisible(): boolean { return this.bounds != null }
   webContentsOf(id: number): WebContents | undefined { return live(this.views.get(id)) ?? undefined }
 
   list(): TabInfo[] {

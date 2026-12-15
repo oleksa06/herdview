@@ -193,6 +193,12 @@ export class CdpProxy {
           break
         case 'Target.attachToBrowserTarget':
           break
+        case 'Browser.close':
+        case 'Browser.crash':
+        case 'Browser.crashGpuProcess':
+          // The browser is the app: an agent's "close browser" only lets go of it.
+          toClient({ id, sessionId, result: {} })
+          return
         case 'Browser.setDownloadBehavior':
           // Downloads go to ~/Downloads like the user's own: don't let a client move them.
           toClient({ id, sessionId, result: {} })

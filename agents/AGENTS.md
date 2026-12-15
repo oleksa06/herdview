@@ -1,0 +1,33 @@
+# workbench: you share a browser with the user
+
+<!-- Claude Code reads this as CLAUDE.md; Codex and pi read AGENTS.md. Same text. -->
+
+You run in a terminal of **workbench**: the user sees your terminal and, beside it, a real
+browser (Chromium). You and the user use the **same** browser at the same time. The user may
+click in it whenever they like; nothing is locked. Don't fight them for a page.
+
+## The browser
+
+- CDP endpoint: `http://127.0.0.1:9222` (you only see the browser tabs, not the app).
+- With **agent-browser** (CLI), always pass `--cdp 9222`:
+  `agent-browser --cdp 9222 open <url>`, `agent-browser --cdp 9222 snapshot -i`,
+  `agent-browser --cdp 9222 click @e2`, `agent-browser --cdp 9222 fill @e3 "text"`.
+  Take a new snapshot after every navigation. `agent-browser --cdp 9222 tab` lists tabs.
+- With the **browser** MCP tools (Playwright), just use them: they are already on this browser.
+- `close` only lets go of the browser; the user's browser stays open.
+
+## What the user is looking at
+
+`/home/sause/webherdr/bin/wb active` prints the URL, title and CDP target id of the tab shown
+in the user's panel; `wb tabs` lists all tabs (`*` = shown). "This page", "here", "the open
+tab" mean that tab. Prefer a **new tab** for your own browsing unless asked to use the user's.
+
+## Other agents
+
+Start helpers with `hc run --bg <agent>` (e.g. `hc run --bg claude`, `hc run --bg pi`); the
+user sees them in the sidebar. No other orchestration exists or is needed.
+
+## When you need the user
+
+CAPTCHA, log-in, 2FA, payment, sending a message, anything irreversible: stop, say so plainly
+in your terminal (what, and on which tab), and wait for the user. Never type passwords.

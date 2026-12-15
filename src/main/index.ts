@@ -8,6 +8,7 @@ import { closeAllPty, registerPty } from './pty'
 import { registerTabs, Tabs } from './tabs'
 import { registerFiles } from './files'
 import { CdpProxy } from './cdp-proxy'
+import { serveActiveTab } from './active-tab'
 
 // An error in the main process must not stop the app behind a modal dialog: log it and go on.
 process.on('uncaughtException', (err) => console.error('[wb] uncaught', err))
@@ -88,6 +89,10 @@ app.whenReady().then(() => {
   cdp.listen(CDP_PORT)
     .then(() => console.log(`[wb] CDP for agents on 127.0.0.1:${CDP_PORT}`))
     .catch((e) => console.error(`[wb] CDP port ${CDP_PORT} unavailable:`, e.message))
+  const API_PORT = Number(process.env.WB_API_PORT || 9223)
+  serveActiveTab(tabs, API_PORT)
+    .then(() => console.log(`[wb] active-tab API on 127.0.0.1:${API_PORT}`))
+    .catch((e) => console.error(`[wb] API port ${API_PORT} unavailable:`, e.message))
   // A link clicked in a terminal opens here, in the shared browser.
   ipcMain.handle('browser:open', (_e, url: string) => {
     tabs.create(url)
