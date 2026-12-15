@@ -84,7 +84,7 @@ export default function Sidebar({ st, sel, onSelect, onCreate, onPeek, width, ra
     return (
       <div key={tab.id}>
         <div className={`row ${on ? 'on' : ''}`} onClick={() => onSelect(space.id, tab.id)}
-          title={`${lead?.address ?? ''} · ${lead?.foreground?.cwd ?? lead?.cwd ?? ''}`}>
+          title={[`${lead?.address ?? ''} · ${lead?.foreground?.cwd ?? lead?.cwd ?? ''}`, lead?.status?.msg].filter(Boolean).join('\n')}>
           {kids.length > 0
             ? <button className="rfold" title={fold ? 'Show helpers' : 'Fold helpers'}
                 onClick={(e) => { e.stopPropagation(); lead && toggleFold(lead.address) }}>{fold ? '▸' : '▾'}</button>

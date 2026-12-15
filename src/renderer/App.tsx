@@ -172,11 +172,13 @@ export default function App() {
     const prog = programOf(t)
     const title = `${prog.label}${tab ? ' · ' + tabTitle(tab, tabIdx, st) : ''}`
     const body = `${kind === 'done' ? 'Finished' : 'Needs you'}${space ? ' — ' + space.name : ''}`
+    // What it asks, when it says (Claude Code: "answer: Which colour…? (Red · Blue)").
+    const detail = kind === 'blocked' && t?.status?.msg ? t.status.msg.replace(/^answer:\s*/i, '') : null
     const id = Date.now() + Math.random()
-    setToasts((list) => [...list.filter((x) => x.addr !== addr).slice(-3), { id, addr, kind, title, body, color: prog.color }])
+    setToasts((list) => [...list.filter((x) => x.addr !== addr).slice(-3), { id, addr, kind, title, body, detail, color: prog.color }])
     setTimeout(() => dismiss(id), kind === 'blocked' ? 20000 : 9000)
     if (!focused && p.notifyDesktop && 'Notification' in window) {
-      const n = new Notification(title, { body, silent: true, tag: addr })
+      const n = new Notification(title, { body: detail ? `${body}\n${detail}` : body, silent: true, tag: addr })
       n.onclick = () => { window.wb.win.focus(); showTerminal(addr); dismiss(id) }
     }
   }
@@ -200,7 +202,7 @@ export default function App() {
         <div key={x.id} className={`toast ${x.kind}`} style={{ ['--agent' as string]: x.color }}
           onClick={() => { showTerminal(x.addr); dismiss(x.id) }}>
           <span className="toast-dot" />
-          <div className="toast-text"><b>{x.title}</b><span>{x.body}</span></div>
+          <div className="toast-text"><b>{x.title}</b><span>{x.body}</span>{x.detail && <em>{x.detail}</em>}</div>
           <button className="pbtn" title="Dismiss" onClick={(e) => { e.stopPropagation(); dismiss(x.id) }}>✕</button>
         </div>
       ))}

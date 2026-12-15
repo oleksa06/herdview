@@ -6,7 +6,8 @@ export interface HcTerminal {
   argv: string[]
   cwd: string
   state: 'live' | 'finished' | string
-  status: { app?: string; state?: string } | null
+  /** msg: what the agent says it's doing or asking ("answer: Which colour…?"). */
+  status: { app?: string; state?: string; msg?: string; kind?: string } | null
   status_ms: number | null
   created_ms: number
   foreground?: { name?: string; cwd?: string; argv?: string[] } | null

@@ -369,3 +369,4 @@ button.rfold:hover { color: var(--ink); }
 .toast.blocked .toast-text span { color: var(--yellow); }
 @keyframes toast-in { from { transform: translateY(12px) scale(.98); } }
 .set-ctl .set-reset { padding: 4px 9px; }
+.toast-text em { font-style: normal; font-size: 12.5px; color: var(--body); margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
