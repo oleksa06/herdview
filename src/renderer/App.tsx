@@ -1,12 +1,17 @@
-import { useEffect, useState } from 'react'
-import Sidebar from './Sidebar'
+import { useEffect, useRef, useState } from 'react'
+import type { NewKind } from '../shared/types'
+import Sidebar, { type Selection } from './Sidebar'
 import Terminal from './Terminal'
 import Browser from './Browser'
 import StatusBar from './StatusBar'
+import { leadOf } from './model'
+import { useHc } from './useHc'
 
 type RightPanel = 'files' | 'changes' | 'browser' | null
 
 export default function App() {
+  const st = useHc()
+
   // Which right-hand panel is open (or none) survives restarts.
   const [panel, setPanel] = useState<RightPanel>(() => {
     const saved = window.wb.settings.get('panel') as RightPanel | 'none' | null
@@ -15,21 +20,56 @@ export default function App() {
   useEffect(() => void window.wb.settings.set('panel', panel ?? 'none'), [panel])
   const toggle = (p: Exclude<RightPanel, null>) => setPanel((cur) => (cur === p ? null : p))
 
+  // The shown space and tab; also survives restarts.
+  const [sel, setSel] = useState<Selection>(
+    () => (window.wb.settings.get('selection') as Selection) ?? { space: null, tab: null }
+  )
+  const select = (space: string, tab: string) => {
+    const next = { space, tab }
+    setSel(next)
+    window.wb.settings.set('selection', next)
+    const s = st.spaces.find((x) => x.id === space)
+    const t = s?.tabs.find((x) => x.id === tab)
+    const lead = t && leadOf(t, st)
+    if (lead) window.wb.hc.seen(lead.address)
+  }
+
+  // A terminal we just opened: show its tab as soon as it appears.
+  const pending = useRef<string | null>(null)
+  const create = async (kind: NewKind, space?: string) => {
+    try { pending.current = await window.wb.hc.create(kind, space) } catch (e) { console.error(e) }
+  }
+
+  useEffect(() => {
+    if (!st.connected) return
+    if (pending.current) {
+      for (const s of st.spaces) for (const t of s.tabs) {
+        if (t.terminals.includes(pending.current)) { pending.current = null; select(s.id, t.id); return }
+      }
+    }
+    // The selected tab is gone: fall back to its space's first tab, else the first space.
+    const s = st.spaces.find((x) => x.id === sel.space)
+    if (s?.tabs.some((t) => t.id === sel.tab)) return
+    const fb = s ?? st.spaces[0]
+    if (fb) select(fb.id, fb.tabs[0].id)
+    else if (sel.space) setSel({ space: null, tab: null })
+  }, [st])
+
   return (
     <div className="app">
       <header className="topbar">
         <span className="appname">workbench</span>
         <div className="spacer" />
-        <button className={`ttab ${panel === 'files' ? 'on' : ''}`} disabled title="Пока нет">Files</button>
-        <button className={`ttab ${panel === 'changes' ? 'on' : ''}`} disabled title="Пока нет">Changes</button>
+        <button className={`ttab ${panel === 'files' ? 'on' : ''}`} disabled title="Шаг 5">Files</button>
+        <button className={`ttab ${panel === 'changes' ? 'on' : ''}`} disabled title="Шаг 6">Changes</button>
         <button className={`ttab ${panel === 'browser' ? 'on' : ''}`} onClick={() => toggle('browser')}>Browser</button>
       </header>
       <div className="cols">
-        <Sidebar />
-        <Terminal />
+        <Sidebar st={st} sel={sel} onSelect={select} onCreate={create} />
+        <Terminal st={st} sel={sel} onSelect={select} onCreate={create} />
         {panel === 'browser' && <Browser />}
       </div>
-      <StatusBar />
+      <StatusBar st={st} />
     </div>
   )
 }

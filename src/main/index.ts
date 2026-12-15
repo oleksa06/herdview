@@ -2,6 +2,8 @@ import { app, BrowserWindow, screen, shell } from 'electron'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { registerSettings } from './settings'
+import { HcClient } from './hc'
+import { registerHc } from './ipc'
 
 // niri / Wayland: native Wayland backend, crisp text, correct fractional scale.
 app.commandLine.appendSwitch('ozone-platform-hint', 'auto')
@@ -25,15 +27,16 @@ function createWindow(): void {
     }
   })
   win.once('ready-to-show', () => win.show())
-  // Dev aid: WB_SNAPSHOT=/path.png saves a frame of the window once it has rendered.
+  // Dev aid: WB_SNAPSHOT=/path.png saves a frame of the window once it has rendered,
+  // and again on every SIGUSR2 (works even while the screen is locked).
   if (process.env.WB_SNAPSHOT) {
-    win.webContents.once('did-finish-load', () =>
-      setTimeout(async () => {
-        const img = await win.webContents.capturePage()
-        writeFileSync(process.env.WB_SNAPSHOT!, img.toPNG())
-        console.log('[wb] snapshot', img.getSize(), 'scale', screen.getPrimaryDisplay().scaleFactor)
-      }, 1500)
-    )
+    const snap = async () => {
+      const img = await win.webContents.capturePage()
+      writeFileSync(process.env.WB_SNAPSHOT!, img.toPNG())
+      console.log('[wb] snapshot', img.getSize(), 'scale', screen.getPrimaryDisplay().scaleFactor)
+    }
+    win.webContents.once('did-finish-load', () => setTimeout(snap, 1500))
+    process.on('SIGUSR2', snap)
   }
   // The app UI never opens windows itself; external links go to the system browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -47,6 +50,9 @@ function createWindow(): void {
 
 app.whenReady().then(() => {
   registerSettings()
+  const hc = new HcClient()
+  registerHc(hc)
+  hc.start()
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

@@ -1,0 +1,90 @@
+import type { HcState, HcTerminal, Space, Tab } from '../shared/types'
+
+export type Status = 'blocked' | 'done' | 'working' | 'idle'
+export const RANK: Record<Status, number> = { blocked: 4, done: 3, working: 2, idle: 1 }
+export const STATUS_WORD: Record<Status, string> = { blocked: 'нужен ты', done: 'готово', working: 'работает', idle: '' }
+
+export interface Program { key: string; label: string; color: string; agent: boolean }
+
+const PROGRAMS: Record<string, Omit<Program, 'key'>> = {
+  'claude-code': { label: 'Claude Code', color: 'var(--claude)', agent: true },
+  claude: { label: 'Claude Code', color: 'var(--claude)', agent: true },
+  pi: { label: 'pi', color: 'var(--pi)', agent: true },
+  codex: { label: 'Codex', color: 'var(--codex)', agent: true },
+  opencode: { label: 'OpenCode', color: '#B9A6FF', agent: true }
+}
+
+/** What runs in it: the agent that reports a status, else the foreground program. */
+export function programOf(t: HcTerminal | undefined): Program {
+  const key = t?.status?.app || t?.foreground?.name || t?.argv?.[0]?.split('/').pop() || 'shell'
+  const known = PROGRAMS[key]
+  if (known) return { key, ...known }
+  return { key, label: key, color: 'var(--dim)', agent: !!t?.status }
+}
+
+/** Herdr's words: blocked > done (finished while not looked at) > working > idle. */
+export function statusOf(t: HcTerminal | undefined): Status | null {
+  if (!t?.status?.state) return null
+  const s = t.status.state
+  if (s === 'blocked' || s === 'error') return 'blocked'
+  if (s === 'working') return 'working'
+  if (s === 'done') return 'done'
+  const seen = Number(t.labels?.['herdr.seen'] ?? 0)
+  return t.turn > seen ? 'done' : 'idle'
+}
+
+export function urgent(list: (Status | null)[]): Status | null {
+  let best: Status | null = null
+  for (const s of list) if (s && (!best || RANK[s] > RANK[best])) best = s
+  return best
+}
+
+/** The terminal that speaks for a tab: its first agent, else its first terminal. */
+export function leadOf(tab: Tab, st: HcState): HcTerminal | undefined {
+  const ts = tab.terminals.map((a) => st.terminals[a]).filter(Boolean)
+  return ts.find((t) => t.status) ?? ts[0]
+}
+
+/** Drops a leading status glyph or spinner from a title ("✦  Working", "⠋ Thinking"). */
+const clean = (s: string) => s.replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}~/]+/u, '').trim()
+
+/** Like Herdr: an unnamed tab shows its program's title when that tells something, else its place. */
+export function tabTitle(tab: Tab, index: number, st: HcState): string {
+  if (tab.name) return tab.name
+  const t = leadOf(tab, st)
+  const live = clean(t?.title ?? '')
+  const prog = programOf(t)
+  const path = /^[~/]/.test(live)
+  if (live && !path && live !== t?.address && live.toLowerCase() !== prog.key && !live.includes('@')) return live
+  return t?.name || (prog.agent ? prog.label : String(index + 1))
+}
+
+/** Live helpers an agent started (hc run), depth first, with their depth. */
+export function helpers(addr: string, st: HcState, depth = 1): { t: HcTerminal; depth: number }[] {
+  return Object.values(st.terminals)
+    .filter((k) => k.parent === addr && k.state === 'live')
+    .sort((a, b) => a.created_ms - b.created_ms)
+    .flatMap((k) => [{ t: k, depth }, ...helpers(k.address, st, depth + 1)])
+}
+
+/** A tab's status: its most urgent agent, helpers included (parents take their place). */
+export function tabStatus(tab: Tab, st: HcState): Status | null {
+  return urgent(tab.terminals.flatMap((a) => [statusOf(st.terminals[a]), ...helpers(a, st).map((h) => statusOf(h.t))]))
+}
+
+export function spaceStatus(space: Space, st: HcState): Status | null {
+  return urgent(space.tabs.map((t) => tabStatus(t, st)))
+}
+
+export function since(ms: number | null | undefined, now: number): string {
+  if (!ms) return ''
+  const m = Math.floor((now - ms) / 60000)
+  if (m < 1) return '<1м'
+  if (m < 60) return `${m}м`
+  const h = Math.floor(m / 60)
+  return h < 24 ? `${h}ч` : `${Math.floor(h / 24)}д`
+}
+
+export function agentCount(st: HcState): number {
+  return Object.values(st.terminals).filter((t) => t.state === 'live' && t.status).length
+}
