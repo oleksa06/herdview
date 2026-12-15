@@ -4,7 +4,7 @@ import type { ChangedFile, Changes as ChangesData } from '../shared/types'
 const EMPTY: ChangesData = { root: null, branch: null, hasHead: false, files: [], limited: false, error: null }
 
 /** Uncommitted changes of the active terminal's repo, a diff per file, and a commit box (Herdr's Changes). */
-export default function Changes({ cwd, width }: { cwd: string | null; width: number }) {
+export default function Changes({ cwd, width }: { cwd: string | null; width: number | string }) {
   const [data, setData] = useState<ChangesData>(EMPTY)
   const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState<string | null>(null)

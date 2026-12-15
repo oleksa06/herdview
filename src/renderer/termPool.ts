@@ -115,7 +115,18 @@ onPrefs((p) => {
   }
 })
 
+/**
+ * While a column is dragged, terminals keep their size (refitting each frame makes every
+ * TUI redraw and the drag stutter); they fit once when it ends.
+ */
+let resizing = false
+export function setResizing(on: boolean): void {
+  resizing = on
+  if (!on) for (const addr of pool.keys()) requestAnimationFrame(() => fitNow(addr))
+}
+
 export function fitNow(addr: string): void {
+  if (resizing) return
   const e = pool.get(addr)
   if (!e || !e.el.isConnected || !e.el.clientWidth) return
   const d = e.fit.proposeDimensions()

@@ -10,7 +10,7 @@ import StatusBar from './StatusBar'
 import Palette, { type Command } from './Palette'
 import { leadOf, placeOf, programOf, tabStatus, tabTitle } from './model'
 import { useHc } from './useHc'
-import { prune } from './termPool'
+import { prune, setResizing } from './termPool'
 import Settings from './Settings'
 import { setPrefs, usePrefs } from './prefs'
 
@@ -25,7 +25,10 @@ const tabCmd = (cmd: string, dir?: string) => window.dispatchEvent(new CustomEve
 const PANEL_NAME: Record<Panel, string> = { browser: 'Browser', files: 'Files', changes: 'Changes' }
 const PANEL_KEY: Record<Panel, string> = { browser: 'B', files: 'F', changes: 'G' } // Alt+Shift+…
 
-/** A drag handle between columns; `sign` is +1 when dragging right widens the column. */
+/**
+ * A drag handle between columns. Moves are applied once per frame, straight to a CSS
+ * variable (no React render per move), so the columns and the live page follow smoothly.
+ */
 function Resizer({ onDrag, onStart, onEnd }: { onDrag: (dx: number) => void; onStart: () => void; onEnd: () => void }) {
   return (
     <div className="resizer" onPointerDown={(e) => {
@@ -33,8 +36,17 @@ function Resizer({ onDrag, onStart, onEnd }: { onDrag: (dx: number) => void; onS
       const el = e.currentTarget
       el.setPointerCapture(e.pointerId)
       onStart()
-      const move = (ev: PointerEvent) => onDrag(ev.clientX - x0)
-      const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); onEnd() }
+      let frame = 0, dx = 0
+      const move = (ev: PointerEvent) => {
+        dx = ev.clientX - x0
+        frame ||= requestAnimationFrame(() => { frame = 0; onDrag(dx) })
+      }
+      const up = () => {
+        el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up)
+        if (frame) cancelAnimationFrame(frame)
+        onDrag(dx)
+        onEnd()
+      }
       el.addEventListener('pointermove', move)
       el.addEventListener('pointerup', up)
     }} />
@@ -59,8 +71,19 @@ export default function App() {
   useEffect(() => void window.wb.settings.set('sidebarHidden', sidebarHidden), [sidebarHidden])
   const [dragging, setDragging] = useState(false)
   const dragStart = useRef<Widths>(widths)
-  const startDrag = () => { dragStart.current = widths; setDragging(true) }
-  const endDrag = () => { setDragging(false); setWidths((w) => { window.wb.settings.set('widths', w); return w }) }
+  // While dragging, widths live only in CSS variables on .cols; React hears the result once.
+  const cols = useRef<HTMLDivElement>(null)
+  const live = useRef<Widths>(widths)
+  const startDrag = () => { dragStart.current = widths; live.current = widths; setDragging(true); setResizing(true) }
+  const endDrag = () => {
+    const w = live.current
+    setWidths(w); window.wb.settings.set('widths', w)
+    setDragging(false); setResizing(false)
+  }
+  const dragTo = (key: keyof Widths, px: number) => {
+    live.current = { ...live.current, [key]: px }
+    cols.current?.style.setProperty(key === 'sidebar' ? '--w-side' : '--w-right', px + 'px')
+  }
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
   // Settings: UI scale and fonts apply to the whole window.
@@ -247,20 +270,21 @@ export default function App() {
             title={keyLabel('panel.toggle:' + p) ?? ''}><span className="tkey">[{PANEL_KEY[p]}]</span>{PANEL_NAME[p]}</button>
         ))}
       </header>
-      <div className={`cols ${dragging ? 'dragging' : ''}`}>
+      <div ref={cols} className={`cols ${dragging ? 'dragging' : ''}`}
+        style={{ ['--w-side' as string]: widths.sidebar + 'px', ['--w-right' as string]: right + 'px' }}>
         {!sidebarHidden && <>
-          <Sidebar st={st} sel={sel} onSelect={select} onCreate={create} width={widths.sidebar}
+          <Sidebar st={st} sel={sel} onSelect={select} onCreate={create} width="var(--w-side)"
             onPeek={(space, tab, addr) => { select(space, tab); setPeek(addr) }} />
           <Resizer onStart={startDrag} onEnd={endDrag}
-            onDrag={(dx) => setWidths((w) => ({ ...w, sidebar: clamp(dragStart.current.sidebar + dx, 160, 520) }))} />
+            onDrag={(dx) => dragTo('sidebar', clamp(dragStart.current.sidebar + dx, 160, 520))} />
         </>}
         <Terminal st={st} sel={sel} onSelect={select} onCreate={create} peek={peek} onPeekClose={() => setPeek(null)} onActive={setActive} />
         {panel && <Resizer onStart={startDrag} onEnd={endDrag}
-          onDrag={(dx) => setWidths((w) => ({ ...w, [panel]: clamp(dragStart.current[panel] - dx, 260, window.innerWidth - 420) }))} />}
-        {panel === 'files' && <Files cwd={activeCwd} home={st.home} width={right} />}
-        {panel === 'changes' && <Changes cwd={activeCwd} width={right} />}
+          onDrag={(dx) => dragTo(panel, clamp(dragStart.current[panel] - dx, 260, window.innerWidth / zoom - 420))} />}
+        {panel === 'files' && <Files cwd={activeCwd} home={st.home} width="var(--w-right)" />}
+        {panel === 'changes' && <Changes cwd={activeCwd} width="var(--w-right)" />}
         {panel === 'browser' && <Browser addressFocus={addressFocus} hc={st} onShowTerminal={showTerminal}
-          covered={palette || dragging || settingsOpen} width={right} zoom={zoom} />}
+          covered={palette || settingsOpen} width="var(--w-right)" zoom={zoom} />}
       </div>
       <StatusBar st={st} />
       {settingsOpen && <Settings onClose={() => { setSettingsOpen(false); tabCmd('focus') }} />}

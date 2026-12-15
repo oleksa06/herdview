@@ -14,7 +14,7 @@ const LANG: Record<string, string> = {
 interface Ctx { root: string; open: Set<string>; file: string | null }
 
 /** Files beside the terminals, like Herdr's: the active terminal's folder, read-only. */
-export default function Files({ cwd, home, width }: { cwd: string | null; home: string; width: number }) {
+export default function Files({ cwd, home, width }: { cwd: string | null; home: string; width: number | string }) {
   const [entries, setEntries] = useState<Map<string, FileEntry[]>>(new Map())
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [status, setStatus] = useState<RepoStatus>({ root: null, branch: null, marks: {} })

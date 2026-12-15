@@ -15,7 +15,7 @@ interface Props {
   onSelect: (space: string, tab: string) => void
   onCreate: (kind: NewKind, space?: string) => void
   onPeek: (space: string, tab: string, addr: string) => void
-  width: number
+  width: number | string
 }
 
 type View = 'projects' | 'sessions'

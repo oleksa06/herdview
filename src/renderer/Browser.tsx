@@ -18,7 +18,7 @@ interface Props {
   onShowTerminal: (addr: string) => void
   /** Something of ours is drawn over the page (palette, a column being dragged): hide the page. */
   covered: boolean
-  width: number
+  width: number | string
   zoom: number
 }
 
@@ -59,7 +59,9 @@ export default function Browser({ addressFocus, hc, onShowTerminal, covered, wid
       if (hidden) return window.wb.browser.bounds(null)
       // CSS pixels → window pixels: the app's zoom (Ctrl+= / Ctrl+-) scales the page area too.
       const r = el.getBoundingClientRect(), z = window.wb.zoom.get()
-      window.wb.browser.bounds({ x: r.left * z, y: r.top * z, width: r.width * z, height: r.height * z })
+      // The page is a rounded inner screen like the terminal panes; the native view gets the same corners.
+      const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0
+      window.wb.browser.bounds({ x: r.left * z, y: r.top * z, width: r.width * z, height: r.height * z, radius: radius * z })
     }
     send()
     const ro = new ResizeObserver(send)

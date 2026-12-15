@@ -129,6 +129,7 @@ export class Tabs implements TabsApi {
   private adopt(view: WebContentsView, after?: number): number {
     const id = view.webContents.id
     view.setBackgroundColor('#FFFFFF')
+    view.setBorderRadius(this.radius)
     // Tabs under the shown one keep running at full speed: agents work in them.
     view.webContents.setBackgroundThrottling(false)
     this.views.set(id, view)
@@ -182,8 +183,13 @@ export class Tabs implements TabsApi {
   }
 
   /** Show the active tab at the panel's page area, or nothing while the panel is hidden. */
-  setBounds(b: Rectangle | null): void {
+  private radius = 0
+  setBounds(b: (Rectangle & { radius?: number }) | null): void {
     this.bounds = b && b.width > 0 && b.height > 0 ? b : null
+    if (b?.radius != null && Math.round(b.radius) !== this.radius) {
+      this.radius = Math.round(b.radius)
+      for (const v of this.views.values()) v.setBorderRadius(this.radius)
+    }
     this.layout()
   }
 

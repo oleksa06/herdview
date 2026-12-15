@@ -40,7 +40,7 @@ const api = {
     select: (id: number): Promise<void> => ipcRenderer.invoke('tabs:select', id),
     close: (id: number): Promise<void> => ipcRenderer.invoke('tabs:close', id),
     navigate: (id: number, action: string): Promise<void> => ipcRenderer.invoke('tabs:navigate', id, action),
-    bounds: (b: { x: number; y: number; width: number; height: number } | null): void => ipcRenderer.send('tabs:bounds', b),
+    bounds: (b: { x: number; y: number; width: number; height: number; radius?: number } | null): void => ipcRenderer.send('tabs:bounds', b),
     focusPage: (): Promise<void> => ipcRenderer.invoke('tabs:focus-page'),
     snapshot: (): Promise<string | null> => ipcRenderer.invoke('tabs:snapshot'),
     /** Open a URL in a new tab of the shared browser and show the panel. */
