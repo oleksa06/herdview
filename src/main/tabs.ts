@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { extname, basename, join } from 'node:path'
 import { getSetting, setSetting } from './settings'
+import { targetIdOf, type TabsApi } from './cdp-proxy'
 
 /** What the window's tab strip needs to know about one tab. */
 export interface TabInfo {
@@ -37,7 +38,7 @@ export function toUrl(text: string): string {
  * The browser panel: one WebContentsView per tab in a persistent profile of its own,
  * laid over the panel's page area at the bounds the window reports.
  */
-export class Tabs {
+export class Tabs implements TabsApi {
   private win: BrowserWindow
   private ses: Session
   private views = new Map<number, WebContentsView>()
@@ -118,11 +119,14 @@ export class Tabs {
   private adopt(view: WebContentsView, after?: number): number {
     const id = view.webContents.id
     view.setBackgroundColor('#FFFFFF')
+    // Tabs under the shown one keep running at full speed: agents work in them.
+    view.webContents.setBackgroundThrottling(false)
     this.views.set(id, view)
     const at = after != null ? this.order.indexOf(after) : -1
     if (at >= 0) this.order.splice(at + 1, 0, id)
     else this.order.push(id)
     this.wire(view, id)
+    this.layout()
     this.changed()
     return id
   }
@@ -159,7 +163,8 @@ export class Tabs {
   private forget(id: number): void {
     const view = this.views.get(id)
     if (!view) return
-    if (this.shown === view) { this.win.contentView.removeChildView(view); this.shown = null }
+    if (this.attached.has(view)) { if (!this.win.isDestroyed()) this.win.contentView.removeChildView(view); this.attached.delete(view) }
+    if (this.shown === view) this.shown = null
     this.views.delete(id)
     this.order = this.order.filter((x) => x !== id)
     if (this.active === id) this.active = null
@@ -172,15 +177,32 @@ export class Tabs {
     this.layout()
   }
 
+  /**
+   * Every tab stays in the window and keeps rendering, so an agent can work in a tab the
+   * user isn't looking at (clicks wait for frames). The active tab lies on top at the
+   * panel; the others lie under it; with the panel hidden all of them sit just outside
+   * the window, still live.
+   */
+  private lastSize = { width: 800, height: 900 }
+  private attached = new Set<WebContentsView>()
   private layout(): void {
-    const view = this.active != null ? this.views.get(this.active) ?? null : null
-    const want = this.bounds ? view : null
-    if (this.shown && this.shown !== want) this.win.contentView.removeChildView(this.shown)
-    if (want) {
-      if (this.shown !== want) this.win.contentView.addChildView(want)
-      want.setBounds(roundRect(this.bounds!))
+    if (this.win.isDestroyed()) return
+    if (this.bounds) this.lastSize = { width: this.bounds.width, height: this.bounds.height }
+    const [ww] = this.win.getContentSize()
+    const rect = this.bounds ? roundRect(this.bounds) : { x: ww + 50, y: 0, ...this.lastSize }
+    const top = this.active != null ? this.views.get(this.active) ?? null : null
+    for (const id of this.order) {
+      const v = this.views.get(id)!
+      if (v === top) continue
+      if (!this.attached.has(v)) { this.win.contentView.addChildView(v); this.attached.add(v) }
+      v.setBounds(rect)
     }
-    this.shown = want
+    if (top) {
+      this.win.contentView.addChildView(top) // re-adding puts it on top
+      this.attached.add(top)
+      top.setBounds(rect)
+    }
+    this.shown = this.bounds ? top : null
   }
 
   navigate(id: number, action: 'back' | 'forward' | 'reload' | 'stop' | string): void {
@@ -192,6 +214,33 @@ export class Tabs {
     else if (action === 'reload') wc.reload()
     else if (action === 'stop') wc.stop()
     else wc.loadURL(toUrl(action)).catch(() => {})
+  }
+
+  private targetIds = new WeakMap<WebContents, string>()
+
+  /** A tab's CDP target id (cached). */
+  async targetOf(id: number): Promise<string | null> {
+    const wc = live(this.views.get(id))
+    if (!wc) return null
+    let t = this.targetIds.get(wc)
+    if (!t) { t = await targetIdOf(wc); this.targetIds.set(wc, t) }
+    return t
+  }
+
+  async tabOfTarget(targetId: string): Promise<number | null> {
+    for (const id of this.order) if ((await this.targetOf(id).catch(() => null)) === targetId) return id
+    return null
+  }
+
+  async createForAgent(url: string, background: boolean): Promise<string> {
+    const id = this.create(url, !background)
+    const t = await this.targetOf(id)
+    if (!t) throw new Error('tab closed')
+    return t
+  }
+
+  activateTarget(targetId: string): void {
+    this.tabOfTarget(targetId).then((id) => { if (id != null) this.select(id) })
   }
 
   focusPage(): void {

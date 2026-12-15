@@ -1,0 +1,273 @@
+import http from 'node:http'
+import { WebSocket, WebSocketServer } from 'ws'
+import type { WebContents } from 'electron'
+
+/**
+ * CDP for agents on 127.0.0.1:9222, in front of Electron's own debugging port (random,
+ * loopback). Agents get real CDP — Playwright MCP, agent-browser — but see only the
+ * browser panel's tabs: the app's own page and DevTools are hidden, a new page becomes
+ * a panel tab, and nothing they do can reach the interface.
+ */
+
+export interface TabsApi {
+  /** Open a tab for an agent; resolves to its CDP target id. */
+  createForAgent(url: string, background: boolean): Promise<string>
+  /** Show the tab with this target id in the panel. */
+  activateTarget(targetId: string): void
+}
+
+type Json = Record<string, any>
+
+export class CdpProxy {
+  private hiddenIds = new Set<string>()
+  private hiddenUrlPrefixes: string[] = ['devtools://']
+  /** Last time an agent sent a command to each tab (target id → ms). */
+  readonly activity = new Map<string, number>()
+  onActivity: ((targetId: string) => void) | null = null
+
+  constructor(private upstreamPort: () => number | null, private tabs: TabsApi) {}
+
+  /** The app's interface: never shown to agents (by target id and by URL). */
+  async hide(wc: WebContents, url: string): Promise<void> {
+    this.hiddenUrlPrefixes.push(url)
+    const id = await targetIdOf(wc).catch(() => null)
+    if (id) this.hiddenIds.add(id)
+  }
+
+  private hidden(info: { targetId?: string; url?: string; type?: string } | undefined): boolean {
+    if (!info) return false
+    if (info.targetId && this.hiddenIds.has(info.targetId)) return true
+    if (info.type === 'browser') return false
+    const url = info.url ?? ''
+    return this.hiddenUrlPrefixes.some((p) => p && url.startsWith(p))
+  }
+
+  private touch(targetId: string | undefined): void {
+    if (!targetId) return
+    this.activity.set(targetId, Date.now())
+    this.onActivity?.(targetId)
+  }
+
+  listen(port: number): Promise<void> {
+    const server = http.createServer((req, res) => this.http(req, res, port).catch((e) => {
+      res.writeHead(502); res.end(String(e))
+    }))
+    const wss = new WebSocketServer({ noServer: true })
+    server.on('upgrade', (req, socket, head) => {
+      const up = this.upstreamPort()
+      const m = /^\/devtools\/(browser|page)\/([^/?]+)/.exec(req.url ?? '')
+      if (!up || !m) { socket.destroy(); return }
+      const [, kind, id] = m
+      if (kind === 'page' && this.hiddenIds.has(id)) { socket.destroy(); return }
+      wss.handleUpgrade(req, socket, head, (client) => {
+        const upstream = new WebSocket(`ws://127.0.0.1:${up}${req.url}`, { perMessageDeflate: false, maxPayload: 512 * 1024 * 1024 })
+        if (kind === 'browser') this.browserSession(client, upstream)
+        else this.pageSession(client, upstream, id)
+      })
+    })
+    return new Promise((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(port, '127.0.0.1', () => resolve())
+    })
+  }
+
+  // ---- HTTP: /json/version, /json/list, /json/new, /json/activate, /json/close ----
+  private async http(req: http.IncomingMessage, res: http.ServerResponse, port: number): Promise<void> {
+    const up = this.upstreamPort()
+    if (!up) { res.writeHead(503); res.end('browser not ready'); return }
+    const url = new URL(req.url ?? '/', 'http://x')
+    const path = url.pathname.replace(/\/$/, '')
+    const fix = (s: string) => s.replaceAll(`127.0.0.1:${up}`, `127.0.0.1:${port}`).replaceAll(`localhost:${up}`, `127.0.0.1:${port}`)
+    const send = (code: number, body: unknown) => {
+      res.writeHead(code, { 'content-type': 'application/json; charset=UTF-8' })
+      res.end(typeof body === 'string' ? body : JSON.stringify(body, null, 2))
+    }
+    const upstream = async (p: string) => (await fetch(`http://127.0.0.1:${up}${p}`)).json() as Promise<any>
+
+    if (path === '/json/version') { send(200, fix(JSON.stringify(await upstream('/json/version')))); return }
+    if (path === '/json' || path === '/json/list') {
+      const list = (await upstream('/json/list')) as Json[]
+      const shown = list.filter((t) => !this.hidden({ targetId: t.id, url: t.url, type: t.type }))
+        .map((t) => ({ ...t, devtoolsFrontendUrl: undefined }))
+      send(200, fix(JSON.stringify(shown)))
+      return
+    }
+    if (path === '/json/new') {
+      const target = url.search.slice(1) ? decodeURIComponent(url.search.slice(1)) : 'about:blank'
+      const id = await this.tabs.createForAgent(target, false)
+      const list = (await upstream('/json/list')) as Json[]
+      send(200, fix(JSON.stringify(list.find((t) => t.id === id) ?? { id })))
+      return
+    }
+    const act = /^\/json\/(activate|close)\/(.+)$/.exec(path)
+    if (act) {
+      if (this.hiddenIds.has(act[2])) { send(404, 'No such target id'); return }
+      if (act[1] === 'activate') { this.tabs.activateTarget(act[2]); send(200, 'Target activated'); return }
+      await fetch(`http://127.0.0.1:${up}${path}`)
+      send(200, 'Target is closing')
+      return
+    }
+    if (path === '/json/protocol') { send(200, await upstream('/json/protocol')); return }
+    send(404, 'Unknown path')
+  }
+
+  // ---- a page's own endpoint: a plain pipe, counted as activity on that tab ----
+  private pageSession(client: WebSocket, upstream: WebSocket, targetId: string): void {
+    const queue: string[] = []
+    upstream.on('open', () => { for (const m of queue) upstream.send(m); queue.length = 0 })
+    // CDP speaks text frames only: pass messages on as text.
+    client.on('message', (m) => {
+      this.touch(targetId)
+      const text = m.toString()
+      if (upstream.readyState === WebSocket.OPEN) upstream.send(text); else queue.push(text)
+    })
+    upstream.on('message', (m) => client.readyState === WebSocket.OPEN && client.send(m.toString()))
+    const close = () => { client.close(); upstream.close() }
+    client.on('close', close); upstream.on('close', close)
+    client.on('error', close); upstream.on('error', close)
+  }
+
+  // ---- the browser endpoint: filter targets, emulate what Electron lacks ----
+  private browserSession(client: WebSocket, upstream: WebSocket): void {
+    const hiddenSessions = new Set<string>()
+    const sessionTarget = new Map<string, string>() // shown session → target id
+    const queue: string[] = []
+    let ownId = 1_000_000_000 // ids of our own upstream requests
+    const own = new Map<number, (msg: Json) => void>()
+    const filtered = new Map<number, string>() // client request id → method whose result we filter
+    // Chrome reports a new target as attached before answering createTarget; clients rely on it.
+    const attached = new Set<string>()
+    const waiters = new Map<string, () => void>()
+    let autoAttach = false
+    const whenAttached = (targetId: string) => new Promise<void>((resolve) => {
+      if (!autoAttach || attached.has(targetId)) return resolve()
+      const t = setTimeout(() => { waiters.delete(targetId); resolve() }, 5000)
+      waiters.set(targetId, () => { clearTimeout(t); waiters.delete(targetId); resolve() })
+    })
+
+    const toClient = (msg: Json) => client.readyState === WebSocket.OPEN && client.send(JSON.stringify(msg))
+    const toUpstream = (msg: Json) => {
+      const s = JSON.stringify(msg)
+      if (upstream.readyState === WebSocket.OPEN) upstream.send(s); else queue.push(s)
+    }
+    const ask = (method: string, params: Json = {}, sessionId?: string) => new Promise<Json>((resolve) => {
+      const id = ownId++
+      own.set(id, resolve)
+      toUpstream(sessionId ? { id, method, params, sessionId } : { id, method, params })
+    })
+
+    upstream.on('open', () => { for (const m of queue) upstream.send(m); queue.length = 0 })
+
+    client.on('message', async (raw) => {
+      let msg: Json
+      try { msg = JSON.parse(raw.toString()) } catch { return }
+      const { id, method, params = {}, sessionId } = msg
+      if (sessionId && hiddenSessions.has(sessionId)) {
+        toClient({ id, sessionId, error: { code: -32000, message: 'No such session' } })
+        return
+      }
+      if (sessionId) this.touch(sessionTarget.get(sessionId))
+
+      switch (method) {
+        case 'Target.createTarget': {
+          // Electron can't create targets: open a panel tab and hand back its target.
+          try {
+            const targetId = await this.tabs.createForAgent(params.url || 'about:blank', !!params.background)
+            await whenAttached(targetId)
+            toClient({ id, sessionId, result: { targetId } })
+          } catch (e) {
+            toClient({ id, sessionId, error: { code: -32000, message: String(e) } })
+          }
+          return
+        }
+        case 'Target.attachToTarget':
+        case 'Target.closeTarget':
+        case 'Target.activateTarget':
+        case 'Target.getTargetInfo':
+          if (params.targetId && this.hiddenIds.has(params.targetId)) {
+            toClient({ id, sessionId, error: { code: -32000, message: 'No target with given id found' } })
+            return
+          }
+          if (method === 'Target.activateTarget') this.tabs.activateTarget(params.targetId)
+          if (method !== 'Target.getTargetInfo') this.touch(params.targetId)
+          break
+        case 'Target.attachToBrowserTarget':
+          break
+        case 'Browser.setDownloadBehavior':
+          // Downloads go to ~/Downloads like the user's own: don't let a client move them.
+          toClient({ id, sessionId, result: {} })
+          return
+        case 'Target.getTargets':
+          filtered.set(id, method)
+          break
+        case 'Target.setAutoAttach':
+          if (!sessionId) autoAttach = !!params.autoAttach
+          break
+      }
+      toUpstream(msg)
+    })
+
+    upstream.on('message', (raw) => {
+      let msg: Json
+      try { msg = JSON.parse(raw.toString()) } catch { return }
+      if (msg.id != null && own.has(msg.id)) { own.get(msg.id)!(msg); own.delete(msg.id); return }
+      if (msg.sessionId && hiddenSessions.has(msg.sessionId)) return
+
+      if (msg.id != null && filtered.has(msg.id)) {
+        filtered.delete(msg.id)
+        if (msg.result?.targetInfos) msg.result.targetInfos = msg.result.targetInfos.filter((t: Json) => !this.hidden(t))
+      }
+
+      switch (msg.method) {
+        case 'Target.targetCreated':
+        case 'Target.targetInfoChanged':
+        case 'Target.targetDestroyed':
+        case 'Target.targetCrashed':
+          if (this.hidden(msg.params?.targetInfo) || this.hiddenIds.has(msg.params?.targetId)) return
+          break
+        case 'Target.attachedToTarget': {
+          const info = msg.params?.targetInfo
+          if (this.hidden(info)) {
+            // Attached by auto-attach: let it run and let go, never tell the client.
+            const sid = msg.params.sessionId
+            hiddenSessions.add(sid)
+            if (msg.params.waitingForDebugger) ask('Runtime.runIfWaitingForDebugger', {}, sid)
+            ask('Target.detachFromTarget', { sessionId: sid }, msg.sessionId)
+            return
+          }
+          sessionTarget.set(msg.params.sessionId, info?.targetId)
+          if (!msg.sessionId && info?.targetId) {
+            attached.add(info.targetId)
+            // Deliver the event first, then release a pending createTarget answer.
+            toClient(msg)
+            waiters.get(info.targetId)?.()
+            return
+          }
+          break
+        }
+        case 'Target.detachedFromTarget':
+          if (hiddenSessions.has(msg.params?.sessionId)) { hiddenSessions.delete(msg.params.sessionId); return }
+          sessionTarget.delete(msg.params?.sessionId)
+          break
+      }
+      toClient(msg)
+    })
+
+    const close = () => { client.close(); upstream.close() }
+    client.on('close', close); upstream.on('close', close)
+    client.on('error', close); upstream.on('error', close)
+  }
+}
+
+/** A WebContents' CDP target id (asked of itself through its debugger). */
+export async function targetIdOf(wc: WebContents): Promise<string> {
+  const dbg = wc.debugger
+  const was = dbg.isAttached()
+  if (!was) dbg.attach('1.3')
+  try {
+    const r = await dbg.sendCommand('Target.getTargetInfo')
+    return r.targetInfo.targetId as string
+  } finally {
+    if (!was) dbg.detach()
+  }
+}

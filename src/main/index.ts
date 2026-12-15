@@ -1,5 +1,5 @@
 import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { registerSettings } from './settings'
 import { HcClient } from './hc'
@@ -7,10 +7,25 @@ import { registerHc } from './ipc'
 import { closeAllPty, registerPty } from './pty'
 import { registerTabs, Tabs } from './tabs'
 import { registerFiles } from './files'
+import { CdpProxy } from './cdp-proxy'
 
 // An error in the main process must not stop the app behind a modal dialog: log it and go on.
 process.on('uncaughtException', (err) => console.error('[wb] uncaught', err))
 process.on('unhandledRejection', (err) => console.error('[wb] unhandled rejection', err))
+
+// Agents drive the shared browser over CDP on 127.0.0.1:9222, through a proxy that shows
+// them only the browser tabs. Electron's own debugging port is random and loopback-only.
+const CDP_PORT = Number(process.env.WB_CDP_PORT || 9222)
+app.commandLine.appendSwitch('remote-debugging-port', '0')
+app.commandLine.appendSwitch('remote-debugging-address', '127.0.0.1')
+// Background and covered tabs must keep rendering (an agent may be clicking in them).
+app.commandLine.appendSwitch('disable-renderer-backgrounding')
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+
+/** Electron's real debugging port, from the DevToolsActivePort file it writes at start. */
+function devtoolsPort(): number | null {
+  try { return Number(readFileSync(join(app.getPath('userData'), 'DevToolsActivePort'), 'utf8').split('\n')[0]) || null } catch { return null }
+}
 
 // niri / Wayland: native Wayland backend, crisp text, correct fractional scale.
 app.commandLine.appendSwitch('ozone-platform-hint', 'auto')
@@ -67,6 +82,12 @@ app.whenReady().then(() => {
   const tabs = new Tabs(win)
   registerTabs(tabs)
   tabs.restore()
+  const cdp = new CdpProxy(devtoolsPort, tabs)
+  const uiUrl = process.env.ELECTRON_RENDERER_URL || 'file://' + join(__dirname, '../renderer/')
+  win.webContents.once('did-finish-load', () => cdp.hide(win.webContents, uiUrl))
+  cdp.listen(CDP_PORT)
+    .then(() => console.log(`[wb] CDP for agents on 127.0.0.1:${CDP_PORT}`))
+    .catch((e) => console.error(`[wb] CDP port ${CDP_PORT} unavailable:`, e.message))
   // A link clicked in a terminal opens here, in the shared browser.
   ipcMain.handle('browser:open', (_e, url: string) => {
     tabs.create(url)
