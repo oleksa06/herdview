@@ -7,6 +7,7 @@ import { homedir } from 'node:os'
 import { extname, basename, join } from 'node:path'
 import { getSetting, setSetting } from './settings'
 import { targetIdOf, type TabsApi } from './cdp-proxy'
+import { GLOBAL_KEYS, keyName } from '../shared/keys'
 
 /** What the window's tab strip needs to know about one tab. */
 export interface TabInfo {
@@ -303,19 +304,25 @@ export class Tabs implements TabsApi {
   }
 
   /** Browser keys work while a page has the keyboard too. */
+  /**
+   * Keys pressed inside a page: the browser's own (by physical key, so any layout works),
+   * then the app's global keys, which go to the window as commands.
+   */
   private shortcut(e: Electron.Event, input: Electron.Input, id: number): void {
     if (input.type !== 'keyDown') return
-    const ctrl = input.control || input.meta
-    const k = input.key.toLowerCase()
+    const name = keyName(input)
     const send = (cmd: string) => { e.preventDefault(); this.win.webContents.send('tabs:command', cmd) }
-    if (ctrl && !input.shift && k === 't') { e.preventDefault(); this.create(HOME_URL); send('focus-address') }
-    else if (ctrl && !input.shift && k === 'w') { e.preventDefault(); this.close(id) }
-    else if (ctrl && !input.shift && k === 'l') send('focus-address')
-    else if ((ctrl && k === 'r') || k === 'f5') { e.preventDefault(); this.navigate(id, 'reload') }
-    else if (input.alt && k === 'arrowleft') { e.preventDefault(); this.navigate(id, 'back') }
-    else if (input.alt && k === 'arrowright') { e.preventDefault(); this.navigate(id, 'forward') }
-    else if (ctrl && input.shift && k === 'p') send('palette')
-    else if (k === 'f12') { e.preventDefault(); live(this.views.get(id))?.toggleDevTools() }
+    switch (name) {
+      case 'ctrl-t': e.preventDefault(); this.create(HOME_URL); send('focus-address'); return
+      case 'ctrl-w': e.preventDefault(); this.close(id); return
+      case 'ctrl-l': send('focus-address'); return
+      case 'ctrl-r': case 'f5': e.preventDefault(); this.navigate(id, 'reload'); return
+      case 'alt-left': e.preventDefault(); this.navigate(id, 'back'); return
+      case 'alt-right': e.preventDefault(); this.navigate(id, 'forward'); return
+      case 'f12': e.preventDefault(); live(this.views.get(id))?.toggleDevTools(); return
+    }
+    const cmd = GLOBAL_KEYS[name]
+    if (cmd) send('cmd:' + cmd)
   }
 
   private contextMenu(wc: WebContents, p: Electron.ContextMenuParams): void {

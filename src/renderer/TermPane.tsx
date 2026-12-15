@@ -38,7 +38,7 @@ export default function TermPane({ st, address, focused, onFocus, canClose, onDi
   }
 
   return (
-    <div className={`pane ${focused ? 'focused' : ''}`} onMouseDown={onFocus}>
+    <div className={`pane ${focused ? 'focused' : ''}`} data-addr={address} onMouseDown={onFocus}>
       <div className="phead">
         <span className={`dot ${status === 'working' ? 'pulse' : ''}`} style={{ background: prog.agent ? prog.color : 'var(--line2)' }} />
         <span className="pprog">{onDismiss ? `суб-агент · ${t?.name || prog.label}` : prog.label}</span>

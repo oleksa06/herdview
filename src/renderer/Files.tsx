@@ -14,7 +14,7 @@ const LANG: Record<string, string> = {
 interface Ctx { root: string; open: Set<string>; file: string | null }
 
 /** Files beside the terminals, like Herdr's: the active terminal's folder, read-only. */
-export default function Files({ cwd, home }: { cwd: string | null; home: string }) {
+export default function Files({ cwd, home, width }: { cwd: string | null; home: string; width: number }) {
   const [entries, setEntries] = useState<Map<string, FileEntry[]>>(new Map())
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [status, setStatus] = useState<RepoStatus>({ root: null, branch: null, marks: {} })
@@ -126,10 +126,10 @@ export default function Files({ cwd, home }: { cwd: string | null; home: string 
     } catch { return null }
   }, [preview, ext])
 
-  if (!root) return <section className="files"><div className="fempty">Нет активного терминала</div></section>
+  if (!root) return <section className="files" style={{ width }}><div className="fempty">Нет активного терминала</div></section>
 
   return (
-    <section className="files">
+    <section className="files" style={{ width }}>
       <div className="fhead">
         <span className="fpath" title={root}><bdi>{short(root)}</bdi></span>
         {status.branch && <span className="fbranch">⎇ {status.branch}</span>}

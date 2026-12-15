@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { HcState, HcTerminal, NewKind, Space, Tab } from '../shared/types'
 import NewMenu from './NewMenu'
 import { useNow } from './useHc'
@@ -14,6 +14,7 @@ interface Props {
   onSelect: (space: string, tab: string) => void
   onCreate: (kind: NewKind, space?: string) => void
   onPeek: (space: string, tab: string, addr: string) => void
+  width: number
 }
 
 type View = 'projects' | 'sessions'
@@ -35,13 +36,18 @@ function Dot({ t, status }: { t: HcTerminal | undefined; status: Status | null }
   return <span className={`dot ${status === 'working' ? 'pulse' : ''}`} style={{ background: p.agent ? p.color : 'var(--line2)' }} />
 }
 
-export default function Sidebar({ st, sel, onSelect, onCreate, onPeek }: Props) {
+export default function Sidebar({ st, sel, onSelect, onCreate, onPeek, width }: Props) {
   const now = useNow()
   const [view, setView] = useState<View>(() => (window.wb.settings.get('sidebar.view') as View) ?? 'projects')
   const [menu, setMenu] = useState<string | null>(null) // space id, or 'new' for a new space
   const [idleOpen, setIdleOpen] = useState<boolean>(() => (window.wb.settings.get('sidebar.idleOpen') as boolean) ?? true)
 
   const pickView = (v: View) => { setView(v); window.wb.settings.set('sidebar.view', v) }
+  useEffect(() => {
+    const on = (e: Event) => pickView((e as CustomEvent<View>).detail)
+    window.addEventListener('wb:sidebar', on)
+    return () => window.removeEventListener('wb:sidebar', on)
+  }, [])
   const toggleIdle = () => { setIdleOpen(!idleOpen); window.wb.settings.set('sidebar.idleOpen', !idleOpen) }
 
   const tabRow = (space: Space, tab: Tab, index: number, withSpace = false) => {
@@ -118,7 +124,7 @@ export default function Sidebar({ st, sel, onSelect, onCreate, onPeek }: Props) 
 
   const empty = !st.spaces.length
   return (
-    <aside className="side">
+    <aside className="side" style={{ width }}>
       <div className="sviews">
         <button className={view === 'projects' ? 'on' : ''} onClick={() => pickView('projects')}>ПРОЕКТЫ</button>
         <button className={view === 'sessions' ? 'on' : ''} onClick={() => pickView('sessions')}>СЕССИИ</button>

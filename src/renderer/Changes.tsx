@@ -4,7 +4,7 @@ import type { ChangedFile, Changes as ChangesData } from '../shared/types'
 const EMPTY: ChangesData = { root: null, branch: null, hasHead: false, files: [], limited: false, error: null }
 
 /** Uncommitted changes of the active terminal's repo, a diff per file, and a commit box (Herdr's Changes). */
-export default function Changes({ cwd }: { cwd: string | null }) {
+export default function Changes({ cwd, width }: { cwd: string | null; width: number }) {
   const [data, setData] = useState<ChangesData>(EMPTY)
   const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
@@ -85,7 +85,7 @@ export default function Changes({ cwd }: { cwd: string | null }) {
     l.startsWith('@@') ? 'dh' : l.startsWith('+') ? 'da' : l.startsWith('-') ? 'dd' : l.startsWith('\\') ? 'dm' : ''
 
   return (
-    <section className="files changes">
+    <section className="files changes" style={{ width }}>
       <div className="fhead">
         <span className="fpath">{data.root ? data.root.split('/').pop() : 'Changes'}</span>
         {data.branch && <span className="fbranch">⎇ {data.branch}</span>}

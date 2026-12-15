@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { registerSettings } from './settings'
+import { getSetting, registerSettings, setSetting } from './settings'
 import { HcClient } from './hc'
 import { registerHc } from './ipc'
 import { closeAllPty, registerPty } from './pty'
@@ -34,9 +34,11 @@ app.commandLine.appendSwitch('ozone-platform-hint', 'auto')
 app.commandLine.appendSwitch('enable-features', 'WaylandWindowDecorations,WaylandFractionalScaleV1')
 
 function createWindow(): BrowserWindow {
+  // The window's size survives restarts (Wayland leaves its place to the compositor).
+  const saved = (getSetting('window') as { width: number; height: number; maximized?: boolean } | null) ?? { width: 1600, height: 960 }
   const win = new BrowserWindow({
-    width: 1600,
-    height: 960,
+    width: saved.width,
+    height: saved.height,
     minWidth: 900,
     minHeight: 560,
     backgroundColor: '#0E0F11',
@@ -50,7 +52,20 @@ function createWindow(): BrowserWindow {
       sandbox: true
     }
   })
-  win.once('ready-to-show', () => win.show())
+  win.once('ready-to-show', () => { if (saved.maximized) win.maximize(); win.show() })
+  let sizeTimer: NodeJS.Timeout | null = null
+  const saveSize = () => {
+    if (sizeTimer) clearTimeout(sizeTimer)
+    sizeTimer = setTimeout(() => {
+      if (win.isDestroyed()) return
+      const maximized = win.isMaximized()
+      const [width, height] = maximized ? [saved.width, saved.height] : win.getSize()
+      setSetting('window', { width, height, maximized })
+    }, 500)
+  }
+  win.on('resize', saveSize)
+  win.on('maximize', saveSize)
+  win.on('unmaximize', saveSize)
   // Dev aid: WB_SNAPSHOT=/path.png saves a frame of the window once it has rendered,
   // and again on every SIGUSR2 (works even while the screen is locked).
   if (process.env.WB_SNAPSHOT) {

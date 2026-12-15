@@ -3,6 +3,7 @@ import type { HcState, LayoutNode, NewKind, Tab } from '../shared/types'
 import NewMenu from './NewMenu'
 import type { Selection } from './Sidebar'
 import TermPane from './TermPane'
+import { focus as focusTerm } from './termPool'
 import { leadOf, programOf, statusOf, tabStatus, tabTitle } from './model'
 
 interface Props {
@@ -39,6 +40,43 @@ export default function Terminal({ st, sel, onSelect, onCreate, peek, onPeekClos
   const focusPane = (addr: string) => tab && setFocusOf((f) => ({ ...f, [tab.id]: addr }))
 
   useEffect(() => onActive(focused ?? null), [focused])
+
+  // Selecting a tab (sidebar, keys, palette) gives its terminal the keyboard.
+  useEffect(() => { if (focused && !peek) setTimeout(() => focusTerm(focused)) }, [sel.tab, focused, peek])
+
+  // Commands for the shown tab (keys and palette, see App): split, close, move between panes.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { cmd, dir } = (e as CustomEvent<{ cmd: string; dir?: string }>).detail
+      if (!tab) return
+      if (cmd === 'tab.close') closeTab(tab, st)
+      else if (cmd === 'focus' && focused) focusTerm(focused)
+      else if (cmd === 'pane.split' && focused) window.wb.hc.split(focused)
+      else if (cmd === 'pane.close' && focused) {
+        const t = st.terminals[focused]
+        if (programOf(t).agent && !window.confirm(`Закрыть ${programOf(t).label} (${focused})? Терминал завершится.`)) return
+        window.wb.hc.kill(focused)
+      } else if (cmd === 'pane.go' && focused) {
+        // The nearest pane on that side, by where the panes are on screen.
+        const rect = (a: string) => document.querySelector(`.pane[data-addr="${a}"]`)?.getBoundingClientRect()
+        const from = rect(focused)
+        if (!from) return
+        const cx = from.left + from.width / 2, cy = from.top + from.height / 2
+        let best: string | null = null, bestD = Infinity
+        for (const a of tab.terminals) {
+          const r = rect(a)
+          if (!r || a === focused) continue
+          const x = r.left + r.width / 2, y = r.top + r.height / 2
+          const ok = dir === 'left' ? x < cx - 1 : dir === 'right' ? x > cx + 1 : dir === 'up' ? y < cy - 1 : y > cy + 1
+          const d = Math.hypot(x - cx, y - cy)
+          if (ok && d < bestD) { best = a; bestD = d }
+        }
+        if (best) { focusPane(best); focusTerm(best) }
+      }
+    }
+    window.addEventListener('wb:tab', on)
+    return () => window.removeEventListener('wb:tab', on)
+  }, [tab, st, focused])
 
   // Looking at a finished agent turns its "done" into idle (shared with Herdr).
   const focusedStatus = focused ? statusOf(st.terminals[focused]) : null

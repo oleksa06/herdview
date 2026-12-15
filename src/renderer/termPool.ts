@@ -56,11 +56,15 @@ function create(addr: string): Entry {
   term.onData((d) => window.wb.pty.write(addr, d))
   term.onResize(({ cols, rows }) => window.wb.pty.resize(addr, cols, rows))
   term.attachCustomKeyEventHandler((ev) => {
+    if (ev.type === 'keydown' && ev.ctrlKey && !ev.shiftKey && !ev.altKey) {
+      // As in Herdr: Ctrl+Backspace deletes a word, Ctrl+←/→ move by word.
+      const seq = ev.code === 'Backspace' ? '\x17' : ev.code === 'ArrowLeft' ? '\x1bb' : ev.code === 'ArrowRight' ? '\x1bf' : null
+      if (seq) { window.wb.pty.write(addr, seq); ev.preventDefault(); return false }
+    }
     if (ev.type !== 'keydown' || !ev.ctrlKey || !ev.shiftKey) return true
-    const k = ev.key.toLowerCase()
+    const k = ev.code === 'KeyC' ? 'c' : ev.code === 'KeyV' ? 'v' : '' // physical keys: any layout
     if (k === 'c') { const s = term.getSelection(); if (s) navigator.clipboard.writeText(s); return false }
     if (k === 'v') { navigator.clipboard.readText().then((t) => t && term.paste(t)); return false }
-    if (k === 'p') return false // the command palette (step 10) takes it
     return true
   })
   const e: Entry = { term, fit, el, attached: false, disposed: false }

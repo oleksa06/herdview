@@ -15,9 +15,13 @@ interface Props {
   hc: HcState
   /** Show an agent's terminal (from the "working in this tab" bar). */
   onShowTerminal: (addr: string) => void
+  /** Something of ours is drawn over the page (palette, a column being dragged): hide the page. */
+  covered: boolean
+  width: number
+  zoom: number
 }
 
-export default function Browser({ addressFocus, hc, onShowTerminal }: Props) {
+export default function Browser({ addressFocus, hc, onShowTerminal, covered, width, zoom }: Props) {
   const now = useNow(2000)
   const [st, setSt] = useState<BrowserState>(EMPTY)
   const page = useRef<HTMLDivElement>(null)
@@ -34,15 +38,17 @@ export default function Browser({ addressFocus, hc, onShowTerminal }: Props) {
   useLayoutEffect(() => {
     const el = page.current!
     const send = () => {
-      const r = el.getBoundingClientRect()
-      window.wb.browser.bounds({ x: r.left, y: r.top, width: r.width, height: r.height })
+      if (covered) return window.wb.browser.bounds(null)
+      // CSS pixels → window pixels: the app's zoom (Ctrl+= / Ctrl+-) scales the page area too.
+      const r = el.getBoundingClientRect(), z = window.wb.zoom.get()
+      window.wb.browser.bounds({ x: r.left * z, y: r.top * z, width: r.width * z, height: r.height * z })
     }
     send()
     const ro = new ResizeObserver(send)
     ro.observe(el)
     window.addEventListener('resize', send)
     return () => { ro.disconnect(); window.removeEventListener('resize', send); window.wb.browser.bounds(null) }
-  }, [])
+  }, [covered, zoom])
 
   // Ctrl+L / Ctrl+T (also from inside a page) put the cursor in the address bar.
   useEffect(() => {
@@ -60,7 +66,7 @@ export default function Browser({ addressFocus, hc, onShowTerminal }: Props) {
   const dl = st.downloads[st.downloads.length - 1]
 
   return (
-    <section className="brow">
+    <section className="brow" style={{ width }}>
       <div className="btabs">
         {st.tabs.map((t) => (
           <div key={t.id} role="button" className={`btab ${t.id === st.active ? 'on' : ''}`} title={t.url}

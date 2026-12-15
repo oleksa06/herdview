@@ -1,46 +1,75 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { NewKind } from '../shared/types'
+import { GLOBAL_KEYS, keyLabel, keyName } from '../shared/keys'
 import Sidebar, { type Selection } from './Sidebar'
 import Terminal from './Terminal'
 import Browser from './Browser'
 import Files from './Files'
 import Changes from './Changes'
 import StatusBar from './StatusBar'
-import { leadOf, placeOf } from './model'
+import Palette, { type Command } from './Palette'
+import { leadOf, placeOf, programOf, tabStatus, tabTitle } from './model'
 import { useHc } from './useHc'
 import { prune } from './termPool'
 
-type RightPanel = 'files' | 'changes' | 'browser' | null
+type Panel = 'files' | 'changes' | 'browser'
+type RightPanel = Panel | null
+interface Widths { sidebar: number; browser: number; files: number; changes: number }
+
+const setting = <T,>(key: string, fallback: T): T => (window.wb.settings.get(key) as T | null) ?? fallback
+const tabCmd = (cmd: string, dir?: string) => window.dispatchEvent(new CustomEvent('wb:tab', { detail: { cmd, dir } }))
+const PANEL_NAME: Record<Panel, string> = { browser: 'Browser', files: 'Files', changes: 'Changes' }
+
+/** A drag handle between columns; `sign` is +1 when dragging right widens the column. */
+function Resizer({ onDrag, onStart, onEnd }: { onDrag: (dx: number) => void; onStart: () => void; onEnd: () => void }) {
+  return (
+    <div className="resizer" onPointerDown={(e) => {
+      const x0 = e.clientX
+      const el = e.currentTarget
+      el.setPointerCapture(e.pointerId)
+      onStart()
+      const move = (ev: PointerEvent) => onDrag(ev.clientX - x0)
+      const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); onEnd() }
+      el.addEventListener('pointermove', move)
+      el.addEventListener('pointerup', up)
+    }} />
+  )
+}
 
 export default function App() {
   const st = useHc()
 
-  // Which right-hand panel is open (or none) survives restarts.
+  // ---- layout, all of it remembered between runs ----
   const [panel, setPanel] = useState<RightPanel>(() => {
-    const saved = window.wb.settings.get('panel') as RightPanel | 'none' | null
+    const saved = setting<RightPanel | 'none' | null>('panel', null)
     return saved === null ? 'browser' : saved === 'none' ? null : saved
   })
   useEffect(() => void window.wb.settings.set('panel', panel ?? 'none'), [panel])
-  const toggle = (p: Exclude<RightPanel, null>) => setPanel((cur) => (cur === p ? null : p))
+  const toggle = (p: Panel) => setPanel((cur) => (cur === p ? null : p))
 
-  // Commands from the browser (keys pressed inside a page, links from terminals).
+  const [widths, setWidths] = useState<Widths>(() => ({
+    sidebar: 260, browser: Math.round(window.innerWidth * 0.42), files: 380, changes: 380, ...setting<Partial<Widths>>('widths', {})
+  }))
+  const [sidebarHidden, setSidebarHidden] = useState(() => setting('sidebarHidden', false))
+  useEffect(() => void window.wb.settings.set('sidebarHidden', sidebarHidden), [sidebarHidden])
+  const [dragging, setDragging] = useState(false)
+  const dragStart = useRef<Widths>(widths)
+  const startDrag = () => { dragStart.current = widths; setDragging(true) }
+  const endDrag = () => { setDragging(false); setWidths((w) => { window.wb.settings.set('widths', w); return w }) }
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+
+  const [zoom, setZoom] = useState(() => setting('zoom', 1))
+  useEffect(() => { window.wb.zoom.set(zoom); window.wb.settings.set('zoom', zoom) }, [zoom])
+
+  // ---- selection ----
   const [addressFocus, setAddressFocus] = useState(0)
-  useEffect(() => window.wb.browser.onCommand((cmd) => {
-    if (cmd === 'show') setPanel('browser')
-    if (cmd === 'focus-address') { setPanel('browser'); setAddressFocus((n) => n + 1) }
-  }), [])
-
-  // The shown space and tab; also survives restarts.
-  const [sel, setSel] = useState<Selection>(
-    () => (window.wb.settings.get('selection') as Selection) ?? { space: null, tab: null }
-  )
-  // The terminal with the keyboard; Files shows its folder.
+  const [sel, setSel] = useState<Selection>(() => setting<Selection>('selection', { space: null, tab: null }))
   const [active, setActive] = useState<string | null>(null)
   const activeT = active ? st.terminals[active] : undefined
   const activeCwd = activeT ? activeT.foreground?.cwd || activeT.cwd : null
-
-  // A sub-agent shown over the panes (Herdr's peek); any other selection hides it.
   const [peek, setPeek] = useState<string | null>(null)
+  const [palette, setPalette] = useState(false)
+
   const select = (space: string, tab: string) => {
     setPeek(null)
     const next = { space, tab }
@@ -51,8 +80,6 @@ export default function App() {
     const lead = t && leadOf(t, st)
     if (lead) window.wb.hc.seen(lead.address)
   }
-
-  // Jump to a terminal (from the browser's "agent works here" bar); a helper opens as a peek.
   const showTerminal = (addr: string) => {
     const p = placeOf(addr, st)
     if (!p) return
@@ -60,7 +87,6 @@ export default function App() {
     if (p.helper) setPeek(addr)
   }
 
-  // A terminal we just opened: show its tab as soon as it appears.
   const pending = useRef<string | null>(null)
   const create = async (kind: NewKind, space?: string) => {
     try { pending.current = await window.wb.hc.create(kind, space) } catch (e) { console.error(e) }
@@ -74,7 +100,6 @@ export default function App() {
         if (t.terminals.includes(pending.current)) { pending.current = null; select(s.id, t.id); return }
       }
     }
-    // The selected tab is gone: fall back to its space's first tab, else the first space.
     const s = st.spaces.find((x) => x.id === sel.space)
     if (s?.tabs.some((t) => t.id === sel.tab)) return
     const fb = s ?? st.spaces[0]
@@ -82,24 +107,143 @@ export default function App() {
     else if (sel.space) setSel({ space: null, tab: null })
   }, [st])
 
+  // ---- commands: keys (here and from inside pages) and the palette run these ----
+  const space = st.spaces.find((s) => s.id === sel.space)
+  const realSpace = space && !space.loose ? space.id : undefined
+  const step = <T,>(list: T[], cur: number, d: number) => list[(cur + d + list.length) % list.length]
+  const agentTabs = () => st.spaces.flatMap((s) => s.tabs.filter((t) => tabStatus(t, st)).map((t) => ({ s: s.id, t: t.id })))
+
+  const run = (cmd: string) => {
+    const [name, arg] = cmd.split(':')
+    switch (name) {
+      case 'app.palette': setPalette((p) => !p); break
+      case 'tab.new': create('shell', realSpace); break
+      case 'space.new': create('shell'); break
+      case 'tab.close': tabCmd('tab.close'); break
+      case 'pane.split': tabCmd('pane.split'); break
+      case 'pane.close': tabCmd('pane.close'); break
+      case 'pane.go': tabCmd('pane.go', arg); break
+      case 'layout.toggle': setSidebarHidden((h) => !h); break
+      case 'panel.toggle': toggle(arg as Panel); break
+      case 'tab.next': case 'tab.prev': {
+        if (!space?.tabs.length) break
+        const i = space.tabs.findIndex((t) => t.id === sel.tab)
+        select(space.id, step(space.tabs, i, name === 'tab.next' ? 1 : -1).id); break
+      }
+      case 'tab.select': {
+        const t = space?.tabs[Number(arg) - 1]
+        if (space && t) select(space.id, t.id); break
+      }
+      case 'space.next': case 'space.prev': {
+        if (!st.spaces.length) break
+        const i = st.spaces.findIndex((s) => s.id === sel.space)
+        const s = step(st.spaces, i, name === 'space.next' ? 1 : -1)
+        select(s.id, s.tabs[0].id); break
+      }
+      case 'space.select': {
+        const s = st.spaces[Number(arg) - 1]
+        if (s) select(s.id, s.tabs[0].id); break
+      }
+      case 'agent.next': case 'agent.prev': {
+        const list = agentTabs()
+        if (!list.length) break
+        const i = list.findIndex((x) => x.s === sel.space && x.t === sel.tab)
+        const x = i < 0 ? list[0] : step(list, i, name === 'agent.next' ? 1 : -1)
+        select(x.s, x.t); break
+      }
+      case 'app.zoom_in': setZoom((z) => Math.min(2, +(z + 0.1).toFixed(2))); break
+      case 'app.zoom_out': setZoom((z) => Math.max(0.6, +(z - 0.1).toFixed(2))); break
+      case 'app.zoom_reset': setZoom(1); break
+    }
+  }
+  const runRef = useRef(run)
+  runRef.current = run
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const cmd = GLOBAL_KEYS[keyName(e)]
+      if (!cmd) return
+      e.preventDefault()
+      e.stopPropagation() // before xterm sees it
+      runRef.current(cmd)
+    }
+    window.addEventListener('keydown', onKey, true)
+    const off = window.wb.browser.onCommand((cmd) => {
+      if (cmd === 'show') setPanel('browser')
+      else if (cmd === 'focus-address') { setPanel('browser'); setAddressFocus((n) => n + 1) }
+      else if (cmd.startsWith('cmd:')) runRef.current(cmd.slice(4))
+    })
+    return () => { window.removeEventListener('keydown', onKey, true); off() }
+  }, [])
+
+  const commands = useMemo<Command[]>(() => {
+    const k = (c: string) => keyLabel(c)
+    const list: Command[] = [
+      { id: 'tab.new', label: 'Новая вкладка — терминал', hint: k('tab.new'), run: () => create('shell', realSpace) },
+      { id: 'tab.claude', label: 'Новая вкладка — Claude Code', run: () => create('claude', realSpace) },
+      { id: 'tab.codex', label: 'Новая вкладка — Codex', run: () => create('codex', realSpace) },
+      { id: 'tab.pi', label: 'Новая вкладка — pi', run: () => create('pi', realSpace) },
+      { id: 'space.new', label: 'Новое пространство — терминал', hint: k('space.new'), run: () => create('shell') },
+      { id: 'space.claude', label: 'Новое пространство — Claude Code', run: () => create('claude') },
+      { id: 'space.codex', label: 'Новое пространство — Codex', run: () => create('codex') },
+      { id: 'space.pi', label: 'Новое пространство — pi', run: () => create('pi') },
+      { id: 'pane.split', label: 'Разделить вправо', hint: k('pane.split:right'), run: () => run('pane.split') },
+      { id: 'pane.close', label: 'Закрыть панель терминала', hint: k('pane.close'), run: () => run('pane.close') },
+      { id: 'tab.close', label: 'Закрыть вкладку', hint: k('tab.close'), run: () => run('tab.close') },
+      ...(['browser', 'files', 'changes'] as Panel[]).map((p) => ({
+        id: 'panel.' + p, label: `${panel === p ? 'Скрыть' : 'Показать'} ${PANEL_NAME[p]}`, hint: k('panel.toggle:' + p), run: () => toggle(p)
+      })),
+      { id: 'sidebar', label: sidebarHidden ? 'Показать сайдбар' : 'Скрыть сайдбар', hint: k('layout.toggle:sidebar'), run: () => setSidebarHidden((h) => !h) },
+      { id: 'view.projects', label: 'Сайдбар: проекты', run: () => window.dispatchEvent(new CustomEvent('wb:sidebar', { detail: 'projects' })) },
+      { id: 'view.sessions', label: 'Сайдбар: сессии', run: () => window.dispatchEvent(new CustomEvent('wb:sidebar', { detail: 'sessions' })) },
+      { id: 'browser.new', label: 'Браузер: новая вкладка', run: () => { setPanel('browser'); window.wb.browser.create().then(() => setAddressFocus((n) => n + 1)) } },
+      { id: 'browser.address', label: 'Браузер: адресная строка', hint: 'Ctrl+L', run: () => { setPanel('browser'); setAddressFocus((n) => n + 1) } },
+      { id: 'zoom.in', label: 'Крупнее', hint: k('app.zoom_in'), run: () => run('app.zoom_in') },
+      { id: 'zoom.out', label: 'Мельче', hint: k('app.zoom_out'), run: () => run('app.zoom_out') },
+      { id: 'zoom.reset', label: 'Обычный масштаб', hint: k('app.zoom_reset'), run: () => run('app.zoom_reset') },
+      { id: 'widths.reset', label: 'Сбросить ширину колонок', run: () => { const w = { sidebar: 260, browser: Math.round(window.innerWidth * 0.42), files: 380, changes: 380 }; setWidths(w); window.wb.settings.set('widths', w) } }
+    ]
+    // Every tab, to jump to by name.
+    for (const s of st.spaces) s.tabs.forEach((t, i) => {
+      const lead = leadOf(t, st)
+      list.push({
+        id: 'go.' + t.id, group: s.name, label: tabTitle(t, i, st),
+        hint: [programOf(lead).agent ? programOf(lead).label : null, lead?.address].filter(Boolean).join(' · '),
+        run: () => select(s.id, t.id)
+      })
+    })
+    return list
+  }, [st, sel, panel, sidebarHidden, realSpace])
+
+  const right = panel ? widths[panel] : 0
   return (
     <div className="app">
       <header className="topbar">
         <span className="appname">workbench</span>
+        <button className="tpal" onClick={() => setPalette(true)} title="Палитра команд">⌕ Команды <span>Ctrl+Shift+P</span></button>
         <div className="spacer" />
-        <button className={`ttab ${panel === 'files' ? 'on' : ''}`} onClick={() => toggle('files')}>Files</button>
-        <button className={`ttab ${panel === 'changes' ? 'on' : ''}`} onClick={() => toggle('changes')}>Changes</button>
-        <button className={`ttab ${panel === 'browser' ? 'on' : ''}`} onClick={() => toggle('browser')}>Browser</button>
+        {(['files', 'changes', 'browser'] as Panel[]).map((p) => (
+          <button key={p} className={`ttab ${panel === p ? 'on' : ''}`} onClick={() => toggle(p)}
+            title={keyLabel('panel.toggle:' + p) ?? ''}>{PANEL_NAME[p]}</button>
+        ))}
       </header>
-      <div className="cols">
-        <Sidebar st={st} sel={sel} onSelect={select} onCreate={create}
-          onPeek={(space, tab, addr) => { select(space, tab); setPeek(addr) }} />
+      <div className={`cols ${dragging ? 'dragging' : ''}`}>
+        {!sidebarHidden && <>
+          <Sidebar st={st} sel={sel} onSelect={select} onCreate={create} width={widths.sidebar}
+            onPeek={(space, tab, addr) => { select(space, tab); setPeek(addr) }} />
+          <Resizer onStart={startDrag} onEnd={endDrag}
+            onDrag={(dx) => setWidths((w) => ({ ...w, sidebar: clamp(dragStart.current.sidebar + dx, 160, 520) }))} />
+        </>}
         <Terminal st={st} sel={sel} onSelect={select} onCreate={create} peek={peek} onPeekClose={() => setPeek(null)} onActive={setActive} />
-        {panel === 'files' && <Files cwd={activeCwd} home={st.home} />}
-        {panel === 'changes' && <Changes cwd={activeCwd} />}
-        {panel === 'browser' && <Browser addressFocus={addressFocus} hc={st} onShowTerminal={showTerminal} />}
+        {panel && <Resizer onStart={startDrag} onEnd={endDrag}
+          onDrag={(dx) => setWidths((w) => ({ ...w, [panel]: clamp(dragStart.current[panel] - dx, 260, window.innerWidth - 420) }))} />}
+        {panel === 'files' && <Files cwd={activeCwd} home={st.home} width={right} />}
+        {panel === 'changes' && <Changes cwd={activeCwd} width={right} />}
+        {panel === 'browser' && <Browser addressFocus={addressFocus} hc={st} onShowTerminal={showTerminal}
+          covered={palette || dragging} width={right} zoom={zoom} />}
       </div>
       <StatusBar st={st} />
+      {palette && <Palette commands={commands} onClose={() => { setPalette(false); tabCmd('focus') }} />}
     </div>
   )
 }

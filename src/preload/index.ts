@@ -1,9 +1,13 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webFrame } from 'electron'
 import type { BrowserState, Changes, ProviderLimits, FileEntry, HcState, NewKind, RepoStatus, TextFile } from '../shared/types'
 
 // Narrow API surface for the renderer; grows with each step.
 const api = {
   platform: process.platform,
+  zoom: {
+    get: (): number => webFrame.getZoomFactor(),
+    set: (f: number): void => webFrame.setZoomFactor(f)
+  },
   settings: {
     get: (key: string): unknown => ipcRenderer.sendSync('settings:get', key),
     set: (key: string, value: unknown): Promise<void> => ipcRenderer.invoke('settings:set', key, value)
