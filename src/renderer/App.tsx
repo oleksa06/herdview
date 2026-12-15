@@ -6,6 +6,7 @@ import Browser from './Browser'
 import StatusBar from './StatusBar'
 import { leadOf } from './model'
 import { useHc } from './useHc'
+import { prune } from './termPool'
 
 type RightPanel = 'files' | 'changes' | 'browser' | null
 
@@ -42,6 +43,7 @@ export default function App() {
 
   useEffect(() => {
     if (!st.connected) return
+    prune(new Set(Object.values(st.terminals).filter((t) => t.state === 'live').map((t) => t.address)))
     if (pending.current) {
       for (const s of st.spaces) for (const t of s.tabs) {
         if (t.terminals.includes(pending.current)) { pending.current = null; select(s.id, t.id); return }

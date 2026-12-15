@@ -9,9 +9,10 @@
     "build": "electron-vite build",
     "start": "electron-vite preview -- --ozone-platform=wayland",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "postinstall": "install-electron"
+    "postinstall": "install-electron && electron-rebuild -f -w node-pty"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -22,7 +23,15 @@
     "vite": "^8.4.4"
   },
   "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-webgl": "^0.19.0",
+    "@xterm/xterm": "^6.0.0",
+    "node-pty": "^1.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
+  },
+  "allowScripts": {
+    "node-pty@1.1.0": true,
+    "electron@45.7.0": true
   }
 }

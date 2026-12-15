@@ -1,8 +1,9 @@
-import { useState } from 'react'
-import type { HcState, NewKind } from '../shared/types'
+import { useEffect, useState } from 'react'
+import type { HcState, LayoutNode, NewKind } from '../shared/types'
 import NewMenu from './NewMenu'
 import type { Selection } from './Sidebar'
-import { programOf, tabStatus, tabTitle } from './model'
+import TermPane from './TermPane'
+import { leadOf, programOf, statusOf, tabStatus, tabTitle } from './model'
 
 interface Props {
   st: HcState
@@ -16,6 +17,28 @@ export default function Terminal({ st, sel, onSelect, onCreate }: Props) {
   const [menu, setMenu] = useState(false)
   const space = st.spaces.find((s) => s.id === sel.space)
   const tab = space?.tabs.find((t) => t.id === sel.tab)
+
+  // The focused pane of each tab; by default the tab's lead (its agent, else first terminal).
+  const [focusOf, setFocusOf] = useState<Record<string, string>>({})
+  const focused = tab && (tab.terminals.includes(focusOf[tab.id]) ? focusOf[tab.id] : leadOf(tab, st)?.address)
+  const focusPane = (addr: string) => tab && setFocusOf((f) => ({ ...f, [tab.id]: addr }))
+
+  // Looking at a finished agent turns its "done" into idle (shared with Herdr).
+  const focusedStatus = focused ? statusOf(st.terminals[focused]) : null
+  useEffect(() => { if (focused && focusedStatus === 'done') window.wb.hc.seen(focused) }, [focused, focusedStatus])
+
+  const render = (n: LayoutNode): React.ReactNode =>
+    n.kind === 'term' ? (
+      <div key={n.address} className="cell" style={{ flex: n.weight }}>
+        <TermPane st={st} address={n.address} focused={n.address === focused}
+          onFocus={() => focusPane(n.address)} canClose />
+      </div>
+    ) : (
+      <div key={n.children.map((c) => (c.kind === 'term' ? c.address : '')).join('-')}
+        className={`cell split split-${n.dir}`} style={{ flex: n.weight }}>
+        {n.children.map(render)}
+      </div>
+    )
 
   return (
     <main className="term">
@@ -39,18 +62,8 @@ export default function Terminal({ st, sel, onSelect, onCreate }: Props) {
           </span>
         )}
       </div>
-      {tab ? (
-        <div className="tplaceholder">
-          {tab.terminals.map((a) => {
-            const t = st.terminals[a]
-            return (
-              <div key={a}>
-                <b>{a}</b> · {programOf(t).label} · {t?.foreground?.cwd ?? t?.cwd}
-              </div>
-            )
-          })}
-          <div className="tnote">живой терминал (xterm.js + hc attach) — шаг 3</div>
-        </div>
+      {tab?.layout ? (
+        <div className="panes">{render(tab.layout)}</div>
       ) : (
         <div className="tplaceholder">Выбери вкладку слева или открой новую</div>
       )}

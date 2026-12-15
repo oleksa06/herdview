@@ -4,10 +4,10 @@ import { homedir } from 'node:os'
 import { basename } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { RpcConn } from './rpc'
-import type { HcState, HcTerminal, NewKind, Space, Tab } from '../shared/types'
+import type { HcState, HcTerminal, LayoutNode, NewKind, Space, Tab } from '../shared/types'
 
 /** Herdr's layout document in the core: spaces → tabs → split tree of terminal blocks. */
-interface DocNode { type?: string; content?: { terminal?: string }; children?: DocNode[] }
+interface DocNode { type?: string; content?: { terminal?: string }; children?: DocNode[]; size?: { weight?: number } }
 interface DocSpace { id: string; name: string; folder?: string; machine?: string | null; tabs: { id: string; name: string; root: DocNode }[] }
 
 const HOME = homedir()
@@ -15,6 +15,25 @@ const AGENT_CMD: Record<Exclude<NewKind, 'shell'>, string[]> = {
   claude: ['claude'],
   codex: ['codex', '--no-daemon'],
   pi: ['pi']
+}
+
+/** Herdr's split tree with only live terminals left; a split of one becomes that one. */
+function prune(node: DocNode | undefined, keep: (a: string) => boolean): LayoutNode | null {
+  if (!node) return null
+  const weight = node.size?.weight ?? 1
+  if (node.content?.terminal) return keep(node.content.terminal) ? { kind: 'term', address: node.content.terminal, weight } : null
+  const children = (node.children ?? []).map((c) => prune(c, keep)).filter((c): c is LayoutNode => !!c)
+  if (!children.length) return null
+  if (children.length === 1) return { ...children[0], weight }
+  return { kind: 'split', dir: node.type === 'column' ? 'column' : 'row', weight, children }
+}
+
+/** A terminal Herdr hasn't placed yet goes to the right, as Herdr's adoption does. */
+function appendRight(layout: LayoutNode | null, address: string): LayoutNode {
+  const leaf: LayoutNode = { kind: 'term', address, weight: 1 }
+  if (!layout) return leaf
+  if (layout.kind === 'split' && layout.dir === 'row') return { ...layout, children: [...layout.children, leaf] }
+  return { kind: 'split', dir: 'row', weight: layout.weight, children: [{ ...layout, weight: 1 }, leaf] }
 }
 
 function blocks(node: DocNode | undefined, out: string[] = []): string[] {
@@ -157,7 +176,8 @@ export class HcClient extends EventEmitter {
       for (const dt of ds.tabs ?? []) {
         const terms = blocks(dt.root).filter((a) => live(a) && !placed.has(a))
         terms.forEach((a) => placed.add(a))
-        tabs.push({ id: dt.id, name: dt.name ?? '', terminals: terms })
+        const set = new Set(terms)
+        tabs.push({ id: dt.id, name: dt.name ?? '', terminals: terms, layout: prune(dt.root, (a) => set.has(a)) })
       }
       const s: Space = { id: ds.id, name: ds.name ?? '', named: !!ds.name, machine: ds.machine ?? null, tabs }
       spaces.push(s)
@@ -174,8 +194,9 @@ export class HcClient extends EventEmitter {
       let s = byId.get(sid)
       if (!s) { s = { id: sid, name: '', named: false, machine: null, tabs: [] }; spaces.push(s); byId.set(sid, s) }
       let tab = s.tabs.find((x) => x.id === tid)
-      if (!tab) { tab = { id: tid, name: '', terminals: [] }; s.tabs.push(tab) }
+      if (!tab) { tab = { id: tid, name: '', terminals: [], layout: null }; s.tabs.push(tab) }
       tab.terminals.push(t.address)
+      tab.layout = appendRight(tab.layout, t.address)
       placed.add(t.address)
     }
 
@@ -184,7 +205,7 @@ export class HcClient extends EventEmitter {
     for (const t of rest) {
       if (placed.has(t.address)) continue
       if (t.parent && this.terminals.get(t.parent)?.state === 'live') continue // shown under its parent
-      loose.tabs.push({ id: `loose-${t.address}`, name: '', terminals: [t.address] })
+      loose.tabs.push({ id: `loose-${t.address}`, name: '', terminals: [t.address], layout: { kind: 'term', address: t.address, weight: 1 } })
       placed.add(t.address)
     }
 
@@ -228,6 +249,29 @@ export class HcClient extends EventEmitter {
       }
     })
     return r.address
+  }
+
+  /** A shell beside `addr`, in its tab and folder (Herdr lays it out to the right). */
+  async split(addr: string): Promise<string> {
+    const t = this.terminals.get(addr)
+    if (!t || !this.rpc) throw new Error('нет такого терминала')
+    const space = t.labels?.['herdr.space'] ?? this.state().spaces.find((s) => s.tabs.some((x) => x.terminals.includes(addr)))?.id
+    const tab = t.labels?.['herdr.tab'] ?? this.state().spaces.flatMap((s) => s.tabs).find((x) => x.terminals.includes(addr))?.id
+    const labels: Record<string, string> = {}
+    if (space && space !== 'loose' && tab && !tab.startsWith('loose-')) { labels['herdr.space'] = space; labels['herdr.tab'] = tab }
+    else {
+      // A loose terminal: put both into a fresh space of their own.
+      labels['herdr.space'] = 'sp' + randomBytes(16).toString('hex')
+      labels['herdr.tab'] = 'tb' + randomBytes(16).toString('hex')
+      await this.rpc.call('terminal.label', { terminal: addr, labels })
+    }
+    const r = await this.rpc.call<{ address: string }>('terminal.run', { argv: [], cwd: this.cwdOf(t), keep: true, no_parent: true, labels })
+    return r.address
+  }
+
+  /** Closing a pane ends its terminal, as in Herdr. */
+  async kill(addr: string): Promise<void> {
+    await this.rpc?.call('terminal.kill', { terminal: addr })
   }
 
   /** The user looked at it: a finished turn stops counting as news (shared with Herdr). */

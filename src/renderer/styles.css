@@ -116,3 +116,28 @@ button:disabled { cursor: default; opacity: .5; }
 .sbar { display: flex; align-items: center; gap: 14px; height: 26px; padding: 0 12px; background: var(--bar); border-top: 1px solid var(--line); font-family: var(--mono); font-size: 11px; color: #7A7D84; white-space: nowrap; }
 .sbar .sv { color: var(--body); font-weight: normal; }
 .sbar .sgap { flex: 1; }
+
+/* terminals */
+.panes { flex: 1; min-height: 0; display: flex; padding: 6px; background: var(--win); }
+.cell { display: flex; min-width: 0; min-height: 0; flex-basis: 0; }
+.cell.split { gap: 6px; }
+.cell.split-row { flex-direction: row; }
+.cell.split-column { flex-direction: column; }
+.pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--win); }
+.pane.focused { border-color: #5A3B2C; }
+.phead { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 6px 0 10px; background: var(--bar); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--mute); flex: none; }
+.pane.focused .phead { color: var(--body); }
+.pprog { color: var(--ink); }
+.pcwd { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11px; color: var(--dim); }
+.paddr { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+.pbtn { width: 20px; height: 20px; border-radius: 4px; color: var(--dim); font-size: 12px; }
+.pbtn:hover { color: var(--ink); background: #26282D; }
+.pbody { flex: 1; min-height: 0; position: relative; padding: 4px 0 0 6px; }
+.xterm-host { position: absolute; inset: 4px 0 0 6px; }
+.xterm-host .xterm { height: 100%; }
+.xterm .xterm-viewport { background: transparent !important; }
+:root { color-scheme: dark; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #2E3137; border-radius: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+.xterm .xterm-viewport::-webkit-scrollbar { display: none; }

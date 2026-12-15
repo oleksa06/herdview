@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { registerSettings } from './settings'
 import { HcClient } from './hc'
 import { registerHc } from './ipc'
+import { closeAllPty, registerPty } from './pty'
 
 // niri / Wayland: native Wayland backend, crisp text, correct fractional scale.
 app.commandLine.appendSwitch('ozone-platform-hint', 'auto')
@@ -52,6 +53,7 @@ app.whenReady().then(() => {
   registerSettings()
   const hc = new HcClient()
   registerHc(hc)
+  registerPty()
   hc.start()
   createWindow()
   app.on('activate', () => {
@@ -59,3 +61,4 @@ app.whenReady().then(() => {
   })
 })
 app.on('window-all-closed', () => app.quit())
+app.on('before-quit', () => closeAllPty())

@@ -17,12 +17,18 @@ export interface HcTerminal {
   turn: number
 }
 
+/** A tab's split tree: `row` puts children side by side, `column` stacks them. */
+export type LayoutNode =
+  | { kind: 'term'; address: string; weight: number }
+  | { kind: 'split'; dir: 'row' | 'column'; weight: number; children: LayoutNode[] }
+
 /** One tab of a space, as Herdr lays it out. */
 export interface Tab {
   id: string
   name: string
   /** Terminal addresses in layout order (live only). */
   terminals: string[]
+  layout: LayoutNode | null
 }
 
 export interface Space {

@@ -1,0 +1,52 @@
+import { useEffect, useRef } from 'react'
+import type { HcState } from '../shared/types'
+import { fitNow, focus, mount } from './termPool'
+import { programOf, statusOf, STATUS_WORD } from './model'
+
+interface Props {
+  st: HcState
+  address: string
+  focused: boolean
+  onFocus: () => void
+  canClose: boolean
+}
+
+const shortPath = (p: string | undefined, home: string) => (p && home && p.startsWith(home) ? '~' + p.slice(home.length) : p ?? '')
+
+/** One terminal on screen: a header like Herdr's and the live xterm below it. */
+export default function TermPane({ st, address, focused, onFocus, canClose }: Props) {
+  const host = useRef<HTMLDivElement>(null)
+  const t = st.terminals[address]
+  const prog = programOf(t)
+  const status = statusOf(t)
+
+  useEffect(() => {
+    const el = host.current!
+    mount(address, el)
+    const ro = new ResizeObserver(() => fitNow(address))
+    ro.observe(el)
+    return () => { ro.disconnect(); el.replaceChildren() }
+  }, [address])
+
+  useEffect(() => { if (focused) focus(address) }, [focused, address])
+
+  const close = () => {
+    if (prog.agent && !window.confirm(`Закрыть ${prog.label} (${address})? Терминал завершится.`)) return
+    window.wb.hc.kill(address)
+  }
+
+  return (
+    <div className={`pane ${focused ? 'focused' : ''}`} onMouseDown={onFocus}>
+      <div className="phead">
+        <span className={`dot ${status === 'working' ? 'pulse' : ''}`} style={{ background: prog.agent ? prog.color : 'var(--line2)' }} />
+        <span className="pprog">{prog.label}</span>
+        {status && status !== 'idle' && <span className={`badge ${status}`}>{STATUS_WORD[status]}</span>}
+        <span className="pcwd">{shortPath(t?.foreground?.cwd ?? t?.cwd, st.home)}</span>
+        <span className="paddr">{address}</span>
+        <button className="pbtn" title="Разделить вправо" onClick={() => window.wb.hc.split(address)}>⇥</button>
+        {canClose && <button className="pbtn" title="Закрыть терминал" onClick={close}>✕</button>}
+      </div>
+      <div className="pbody" ref={host} />
+    </div>
+  )
+}
