@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { BrowserState, FileEntry, HcState, NewKind, RepoStatus, TextFile } from '../shared/types'
+import type { BrowserState, Changes, FileEntry, HcState, NewKind, RepoStatus, TextFile } from '../shared/types'
 
 // Narrow API surface for the renderer; grows with each step.
 const api = {
@@ -40,6 +40,11 @@ const api = {
     focusPage: (): Promise<void> => ipcRenderer.invoke('tabs:focus-page'),
     /** Open a URL in a new tab of the shared browser and show the panel. */
     open: (url: string): Promise<void> => ipcRenderer.invoke('browser:open', url)
+  },
+  git: {
+    changes: (cwd: string): Promise<Changes> => ipcRenderer.invoke('git:changes', cwd),
+    diff: (root: string, path: string, fresh: boolean, hasHead: boolean): Promise<string[]> => ipcRenderer.invoke('git:diff', root, path, fresh, hasHead),
+    commit: (root: string, message: string): Promise<{ ok: boolean; output: string }> => ipcRenderer.invoke('git:commit', root, message)
   },
   files: {
     list: (dir: string): Promise<{ entries: FileEntry[]; more: boolean }> => ipcRenderer.invoke('files:list', dir),

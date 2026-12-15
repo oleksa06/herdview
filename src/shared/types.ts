@@ -68,3 +68,5 @@ export interface FileEntry { name: string; dir: boolean }
 export type FileMark = 'A' | 'M' | 'D' | 'U'
 export interface RepoStatus { root: string | null; branch: string | null; marks: Record<string, FileMark> }
 export interface TextFile { text: string | null; error: string | null; truncated: boolean }
+export interface ChangedFile { path: string; status: FileMark; fresh: boolean; add: number; del: number; binary: boolean }
+export interface Changes { root: string | null; branch: string | null; hasHead: boolean; files: ChangedFile[]; limited: boolean; error: string | null }

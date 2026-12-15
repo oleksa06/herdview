@@ -200,3 +200,30 @@ button:disabled { cursor: default; opacity: .5; }
 .hljs-variable, .hljs-params, .hljs-meta { color: #5CC8BE; }
 .hljs-tag, .hljs-name { color: #E58A62; }
 .hljs-addition { color: #8FC27A; } .hljs-deletion { color: #E06C75; }
+
+/* changes */
+.fhead .fpath { direction: ltr; }
+.ctotal { font-family: var(--mono); font-size: 11px; color: var(--mute); white-space: nowrap; }
+.crow { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; border-radius: 5px; cursor: pointer; white-space: nowrap; color: var(--body); }
+.crow:hover { background: #1A1B1F; }
+.crow.on { background: #1E2024; color: var(--ink); }
+.cmark { width: 12px; flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 600; }
+.crow.mA .cmark { color: #8FC27A; } .crow.mM .cmark { color: #E5C062; } .crow.mD .cmark { color: #E06C75; } .crow.mU .cmark { color: #C792EA; }
+.crow.mD .cname { text-decoration: line-through; color: var(--mute); }
+.cname { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+.cdir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--dim); direction: rtl; text-align: left; }
+.cstat { margin-left: auto; display: flex; gap: 6px; font-family: var(--mono); font-size: 11px; flex: none; }
+.cadd { color: #8FC27A; } .cdel { color: #E06C75; } .cbin { color: var(--dim); }
+pre.diff { padding: 6px 0; }
+pre.diff > div { padding: 0 12px; white-space: pre; min-height: 18px; }
+pre.diff .da { background: #1B2618; color: #A6D98F; }
+pre.diff .dd { background: #2A1719; color: #F07F88; }
+pre.diff .dh { color: #7A9DFF; background: #161B2A; margin-top: 4px; }
+pre.diff .dm { color: var(--dim); }
+.cfoot { border-top: 1px solid var(--line); padding: 8px; flex: none; background: var(--bar); }
+.cbox { display: flex; gap: 6px; }
+.cbox .url { margin: 0; font-family: var(--ui); font-size: 12.5px; }
+.cbtn { padding: 0 14px; height: 30px; border-radius: 6px; background: var(--claude); color: #1A1210; font-size: 12px; font-weight: 600; }
+.cbtn:disabled { background: #26282D; color: var(--dim); opacity: 1; }
+.cnote { font-family: var(--mono); font-size: 11px; padding: 0 2px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cnote.ok { color: #8FC27A; } .cnote.err { color: #E06C75; white-space: normal; }

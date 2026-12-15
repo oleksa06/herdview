@@ -4,6 +4,7 @@ import Sidebar, { type Selection } from './Sidebar'
 import Terminal from './Terminal'
 import Browser from './Browser'
 import Files from './Files'
+import Changes from './Changes'
 import StatusBar from './StatusBar'
 import { leadOf } from './model'
 import { useHc } from './useHc'
@@ -79,7 +80,7 @@ export default function App() {
         <span className="appname">workbench</span>
         <div className="spacer" />
         <button className={`ttab ${panel === 'files' ? 'on' : ''}`} onClick={() => toggle('files')}>Files</button>
-        <button className={`ttab ${panel === 'changes' ? 'on' : ''}`} disabled title="Шаг 6">Changes</button>
+        <button className={`ttab ${panel === 'changes' ? 'on' : ''}`} onClick={() => toggle('changes')}>Changes</button>
         <button className={`ttab ${panel === 'browser' ? 'on' : ''}`} onClick={() => toggle('browser')}>Browser</button>
       </header>
       <div className="cols">
@@ -87,6 +88,7 @@ export default function App() {
           onPeek={(space, tab, addr) => { select(space, tab); setPeek(addr) }} />
         <Terminal st={st} sel={sel} onSelect={select} onCreate={create} peek={peek} onPeekClose={() => setPeek(null)} onActive={setActive} />
         {panel === 'files' && <Files cwd={activeCwd} home={st.home} />}
+        {panel === 'changes' && <Changes cwd={activeCwd} />}
         {panel === 'browser' && <Browser addressFocus={addressFocus} />}
       </div>
       <StatusBar st={st} />

@@ -48,6 +48,79 @@ export async function repoStatus(cwd: string): Promise<RepoStatus> {
   return { root, branch, marks }
 }
 
+export interface ChangedFile { path: string; status: Mark; fresh: boolean; add: number; del: number; binary: boolean }
+export interface Changes { root: string | null; branch: string | null; hasHead: boolean; files: ChangedFile[]; limited: boolean; error: string | null }
+
+const run = (args: string[], cwd: string) => git(args, cwd).then((out) => ({ ok: true, out }), (e) => ({ ok: false, out: String(e?.stderr || e?.message || e) }))
+
+/** Uncommitted changes of the repo around `cwd`, with line counts (Herdr's Changes panel). */
+export async function changes(cwd: string): Promise<Changes> {
+  const top = await run(['rev-parse', '--show-toplevel'], cwd)
+  if (!top.ok) return { root: null, branch: null, hasHead: false, files: [], limited: false, error: 'Не git-репозиторий' }
+  const root = top.out.trim()
+  const branch = await git(['rev-parse', '--abbrev-ref', 'HEAD'], root).then((x) => x.trim(), () => null)
+  const st = await run(['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all'], root)
+  if (!st.ok) return { root, branch, hasHead: false, files: [], limited: false, error: st.out }
+  const entries = st.out.split('\0').filter(Boolean)
+  const shown = entries.slice(0, 1000)
+  const hasHead = (await run(['rev-parse', '--verify', 'HEAD'], root)).ok
+  const stats: Record<string, { add: number; del: number; binary: boolean }> = {}
+  const outs = hasHead
+    ? [await run(['diff', 'HEAD', '--numstat', '-z', '--no-renames'], root)]
+    : [await run(['diff', '--cached', '--numstat', '-z', '--no-renames'], root), await run(['diff', '--numstat', '-z', '--no-renames'], root)]
+  for (const r of outs) {
+    if (!r.ok) continue
+    for (const e of r.out.split('\0')) {
+      const [a, d, ...parts] = e.split('\t')
+      if (!parts.length) continue
+      const path = parts.join('\t'), old = stats[path] ?? { add: 0, del: 0, binary: false }
+      stats[path] = { add: old.add + (Number(a) || 0), del: old.del + (Number(d) || 0), binary: a === '-' }
+    }
+  }
+  const files: ChangedFile[] = []
+  for (const e of shown) {
+    const xy = e.slice(0, 2), path = e.slice(3), fresh = xy === '??'
+    const conflict = xy.includes('U') || xy === 'AA' || xy === 'DD'
+    const status: Mark = conflict ? 'U' : xy.includes('D') ? 'D' : fresh || xy.includes('A') ? 'A' : 'M'
+    let stat = stats[path] ?? { add: 0, del: 0, binary: false }
+    if (fresh) {
+      // New files aren't in git's numbers: count their lines (text only, bounded).
+      const t = await readText(join(root, path))
+      stat = t.text != null ? { add: countLines(t.text), del: 0, binary: false } : { add: 0, del: 0, binary: true }
+    }
+    files.push({ path, status, fresh, ...stat })
+  }
+  return { root, branch, hasHead, files, limited: entries.length > 1000, error: null }
+}
+
+const countLines = (t: string) => (t ? t.split('\n').length - Number(t.endsWith('\n')) : 0)
+
+/** One file's diff against HEAD as lines; a new file shows as all additions. */
+export async function fileDiff(root: string, path: string, fresh: boolean, hasHead: boolean): Promise<string[]> {
+  if (fresh || !hasHead) {
+    const t = await readText(join(root, path))
+    if (t.text == null) return [t.error ?? 'Нет предпросмотра']
+    const lines = t.text.replace(/\n$/, '').split('\n')
+    return [`@@ -0,0 +1,${lines.length} @@`, ...lines.slice(0, 3000).map((l) => '+' + l)]
+  }
+  const r = await run(['diff', 'HEAD', '--no-ext-diff', '--no-textconv', '--no-color', '--', path], root)
+  if (!r.ok) return [r.out]
+  const all = r.out.slice(0, 1_000_000).replace(/\n$/, '').split('\n')
+  const first = all.findIndex((l) => l.startsWith('@@') || l.startsWith('Binary'))
+  return first < 0 ? ['Нет текстового диффа'] : all.slice(first, first + 5000)
+}
+
+/** Commit everything, as Herdr's Changes panel does: `git add -A` then `git commit -m`. */
+export async function commitAll(root: string, message: string): Promise<{ ok: boolean; output: string }> {
+  for (const args of [['add', '-A'], ['commit', '-m', message]]) {
+    const r = await new Promise<{ ok: boolean; out: string }>((resolve) =>
+      execFile('git', args, { cwd: root }, (err, out, errOut) => resolve({ ok: !err, out: (err ? errOut || out : out).trim() })))
+    if (!r.ok) return { ok: false, output: r.out }
+    if (args[0] === 'commit') return { ok: true, output: r.out.split('\n')[0] }
+  }
+  return { ok: false, output: '' }
+}
+
 /** A text file for preview: at most PREVIEW_MAX bytes; binary files are refused. */
 export async function readText(path: string): Promise<{ text: string | null; error: string | null; truncated: boolean }> {
   try {
@@ -96,5 +169,8 @@ export function registerFiles(): void {
   ipcMain.handle('files:list', (_e, dir: string) => listDir(dir))
   ipcMain.handle('files:status', (_e, cwd: string) => repoStatus(cwd))
   ipcMain.handle('files:read', (_e, path: string) => readText(path))
+  ipcMain.handle('git:changes', (_e, cwd: string) => changes(cwd))
+  ipcMain.handle('git:diff', (_e, root: string, path: string, fresh: boolean, hasHead: boolean) => fileDiff(root, path, fresh, hasHead))
+  ipcMain.handle('git:commit', (_e, root: string, message: string) => commitAll(root, message))
   ipcMain.on('files:watch', (_e, dirs: string[]) => setWatched(dirs))
 }
