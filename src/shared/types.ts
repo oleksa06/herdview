@@ -63,3 +63,8 @@ export interface BrowserTab {
 }
 export interface Download { id: string; name: string; path: string; received: number; total: number; state: string }
 export interface BrowserState { tabs: BrowserTab[]; active: number | null; downloads: Download[] }
+
+export interface FileEntry { name: string; dir: boolean }
+export type FileMark = 'A' | 'M' | 'D' | 'U'
+export interface RepoStatus { root: string | null; branch: string | null; marks: Record<string, FileMark> }
+export interface TextFile { text: string | null; error: string | null; truncated: boolean }

@@ -3,6 +3,7 @@ import type { NewKind } from '../shared/types'
 import Sidebar, { type Selection } from './Sidebar'
 import Terminal from './Terminal'
 import Browser from './Browser'
+import Files from './Files'
 import StatusBar from './StatusBar'
 import { leadOf } from './model'
 import { useHc } from './useHc'
@@ -32,6 +33,11 @@ export default function App() {
   const [sel, setSel] = useState<Selection>(
     () => (window.wb.settings.get('selection') as Selection) ?? { space: null, tab: null }
   )
+  // The terminal with the keyboard; Files shows its folder.
+  const [active, setActive] = useState<string | null>(null)
+  const activeT = active ? st.terminals[active] : undefined
+  const activeCwd = activeT ? activeT.foreground?.cwd || activeT.cwd : null
+
   // A sub-agent shown over the panes (Herdr's peek); any other selection hides it.
   const [peek, setPeek] = useState<string | null>(null)
   const select = (space: string, tab: string) => {
@@ -72,14 +78,15 @@ export default function App() {
       <header className="topbar">
         <span className="appname">workbench</span>
         <div className="spacer" />
-        <button className={`ttab ${panel === 'files' ? 'on' : ''}`} disabled title="Шаг 5">Files</button>
+        <button className={`ttab ${panel === 'files' ? 'on' : ''}`} onClick={() => toggle('files')}>Files</button>
         <button className={`ttab ${panel === 'changes' ? 'on' : ''}`} disabled title="Шаг 6">Changes</button>
         <button className={`ttab ${panel === 'browser' ? 'on' : ''}`} onClick={() => toggle('browser')}>Browser</button>
       </header>
       <div className="cols">
         <Sidebar st={st} sel={sel} onSelect={select} onCreate={create}
           onPeek={(space, tab, addr) => { select(space, tab); setPeek(addr) }} />
-        <Terminal st={st} sel={sel} onSelect={select} onCreate={create} peek={peek} onPeekClose={() => setPeek(null)} />
+        <Terminal st={st} sel={sel} onSelect={select} onCreate={create} peek={peek} onPeekClose={() => setPeek(null)} onActive={setActive} />
+        {panel === 'files' && <Files cwd={activeCwd} home={st.home} />}
         {panel === 'browser' && <Browser addressFocus={addressFocus} />}
       </div>
       <StatusBar st={st} />

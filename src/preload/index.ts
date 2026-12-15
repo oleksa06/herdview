@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { BrowserState, HcState, NewKind } from '../shared/types'
+import type { BrowserState, FileEntry, HcState, NewKind, RepoStatus, TextFile } from '../shared/types'
 
 // Narrow API surface for the renderer; grows with each step.
 const api = {
@@ -40,6 +40,17 @@ const api = {
     focusPage: (): Promise<void> => ipcRenderer.invoke('tabs:focus-page'),
     /** Open a URL in a new tab of the shared browser and show the panel. */
     open: (url: string): Promise<void> => ipcRenderer.invoke('browser:open', url)
+  },
+  files: {
+    list: (dir: string): Promise<{ entries: FileEntry[]; more: boolean }> => ipcRenderer.invoke('files:list', dir),
+    status: (cwd: string): Promise<RepoStatus> => ipcRenderer.invoke('files:status', cwd),
+    read: (path: string): Promise<TextFile> => ipcRenderer.invoke('files:read', path),
+    watch: (dirs: string[]): void => ipcRenderer.send('files:watch', dirs),
+    onChanged: (cb: (dirs: string[]) => void): (() => void) => {
+      const h = (_e: unknown, dirs: string[]) => cb(dirs)
+      ipcRenderer.on('files:changed', h)
+      return () => ipcRenderer.off('files:changed', h)
+    }
   },
   pty: {
     open: (addr: string, cols: number, rows: number): Promise<void> => ipcRenderer.invoke('pty:open', addr, cols, rows),

@@ -13,6 +13,8 @@ interface Props {
   /** A sub-agent shown over the panes for a look (it has no pane of its own). */
   peek: string | null
   onPeekClose: () => void
+  /** The terminal that has the keyboard (Files and Changes follow its folder). */
+  onActive: (addr: string | null) => void
 }
 
 /** Closing a tab ends its terminals (their helpers end with them); Herdr then drops the tab. */
@@ -26,7 +28,7 @@ function closeTab(tab: Tab, st: HcState): void {
 }
 
 /** The tab bar of the shown space and, below it, the selected tab's terminals (xterm: step 3). */
-export default function Terminal({ st, sel, onSelect, onCreate, peek, onPeekClose }: Props) {
+export default function Terminal({ st, sel, onSelect, onCreate, peek, onPeekClose, onActive }: Props) {
   const [menu, setMenu] = useState(false)
   const space = st.spaces.find((s) => s.id === sel.space)
   const tab = space?.tabs.find((t) => t.id === sel.tab)
@@ -35,6 +37,8 @@ export default function Terminal({ st, sel, onSelect, onCreate, peek, onPeekClos
   const [focusOf, setFocusOf] = useState<Record<string, string>>({})
   const focused = tab && (tab.terminals.includes(focusOf[tab.id]) ? focusOf[tab.id] : leadOf(tab, st)?.address)
   const focusPane = (addr: string) => tab && setFocusOf((f) => ({ ...f, [tab.id]: addr }))
+
+  useEffect(() => onActive(focused ?? null), [focused])
 
   // Looking at a finished agent turns its "done" into idle (shared with Herdr).
   const focusedStatus = focused ? statusOf(st.terminals[focused]) : null

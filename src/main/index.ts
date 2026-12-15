@@ -6,6 +6,7 @@ import { HcClient } from './hc'
 import { registerHc } from './ipc'
 import { closeAllPty, registerPty } from './pty'
 import { registerTabs, Tabs } from './tabs'
+import { registerFiles } from './files'
 
 // An error in the main process must not stop the app behind a modal dialog: log it and go on.
 process.on('uncaughtException', (err) => console.error('[wb] uncaught', err))
@@ -60,6 +61,7 @@ app.whenReady().then(() => {
   const hc = new HcClient()
   registerHc(hc)
   registerPty()
+  registerFiles()
   hc.start()
   const win = createWindow()
   const tabs = new Tabs(win)
