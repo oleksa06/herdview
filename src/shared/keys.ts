@@ -5,6 +5,7 @@
  */
 export const GLOBAL_KEYS: Record<string, string> = {
   'ctrl-shift-p': 'app.palette',
+  'ctrl-,': 'app.settings',
   'ctrl-shift-t': 'tab.new',
   'ctrl-shift-n': 'space.new',
   'ctrl-shift-o': 'pane.split:right',

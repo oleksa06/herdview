@@ -11,6 +11,10 @@ import Palette, { type Command } from './Palette'
 import { leadOf, placeOf, programOf, tabStatus, tabTitle } from './model'
 import { useHc } from './useHc'
 import { prune } from './termPool'
+import Settings from './Settings'
+import { setPrefs, usePrefs } from './prefs'
+
+export const RECOMMENDED_SCALE = 1.15
 
 type Panel = 'files' | 'changes' | 'browser'
 type RightPanel = Panel | null
@@ -59,8 +63,20 @@ export default function App() {
   const endDrag = () => { setDragging(false); setWidths((w) => { window.wb.settings.set('widths', w); return w }) }
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
-  const [zoom, setZoom] = useState(() => setting('zoom', 1))
-  useEffect(() => { window.wb.zoom.set(zoom); window.wb.settings.set('zoom', zoom) }, [zoom])
+  // Settings: UI scale and fonts apply to the whole window.
+  const prefs = usePrefs()
+  const zoom = prefs.uiScale
+  useEffect(() => { window.wb.zoom.set(zoom) }, [zoom])
+  useEffect(() => {
+    const root = document.documentElement.style
+    root.setProperty('--ui', `'${prefs.uiFont}', 'SF Pro Text', Inter, system-ui, sans-serif`)
+    root.setProperty('--mono', `'${prefs.monoFont}', 'JetBrains Mono', monospace`)
+  }, [prefs.uiFont, prefs.monoFont])
+  const setZoom = (z: number | ((z: number) => number)) => {
+    const next = typeof z === 'function' ? z(zoom) : z
+    setPrefs({ uiScale: Math.round(Math.max(0.7, Math.min(2, next)) * 100) / 100 })
+  }
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   // ---- selection ----
   const [addressFocus, setAddressFocus] = useState(0)
@@ -118,6 +134,7 @@ export default function App() {
     const [name, arg] = cmd.split(':')
     switch (name) {
       case 'app.palette': setPalette((p) => !p); break
+      case 'app.settings': setSettingsOpen((o) => !o); break
       case 'tab.new': create('shell', realSpace); break
       case 'space.new': create('shell'); break
       case 'tab.close': tabCmd('tab.close'); break
@@ -154,7 +171,7 @@ export default function App() {
       }
       case 'app.zoom_in': setZoom((z) => Math.min(2, +(z + 0.1).toFixed(2))); break
       case 'app.zoom_out': setZoom((z) => Math.max(0.6, +(z - 0.1).toFixed(2))); break
-      case 'app.zoom_reset': setZoom(1); break
+      case 'app.zoom_reset': setZoom(RECOMMENDED_SCALE); break
     }
   }
   const runRef = useRef(run)
@@ -201,6 +218,7 @@ export default function App() {
       { id: 'browser.address', label: 'Browser: address bar', hint: 'Ctrl+L', run: () => { setPanel('browser'); setAddressFocus((n) => n + 1) } },
       { id: 'zoom.in', label: 'Zoom in', hint: k('app.zoom_in'), run: () => run('app.zoom_in') },
       { id: 'zoom.out', label: 'Zoom out', hint: k('app.zoom_out'), run: () => run('app.zoom_out') },
+      { id: 'settings', label: 'Settings', hint: k('app.settings'), run: () => setSettingsOpen(true) },
       { id: 'zoom.reset', label: 'Reset zoom', hint: k('app.zoom_reset'), run: () => run('app.zoom_reset') },
       { id: 'widths.reset', label: 'Reset column widths', run: () => { const w = { sidebar: 260, browser: Math.round(window.innerWidth * 0.42), files: 380, changes: 380 }; setWidths(w); window.wb.settings.set('widths', w) } }
     ]
@@ -223,6 +241,7 @@ export default function App() {
         <span className="appname"><i className="logo" />workbench</span>
         <button className="tpal" onClick={() => setPalette(true)} title="Command palette">Commands <span>Ctrl+Shift+P</span></button>
         <div className="spacer" />
+        <button className="ttab" onClick={() => setSettingsOpen(true)} title="Settings (Ctrl+,)"><span className="tkey">[,]</span>Settings</button>
         {(['files', 'changes', 'browser'] as Panel[]).map((p) => (
           <button key={p} className={`ttab ${panel === p ? 'on' : ''}`} onClick={() => toggle(p)}
             title={keyLabel('panel.toggle:' + p) ?? ''}><span className="tkey">[{PANEL_KEY[p]}]</span>{PANEL_NAME[p]}</button>
@@ -241,9 +260,10 @@ export default function App() {
         {panel === 'files' && <Files cwd={activeCwd} home={st.home} width={right} />}
         {panel === 'changes' && <Changes cwd={activeCwd} width={right} />}
         {panel === 'browser' && <Browser addressFocus={addressFocus} hc={st} onShowTerminal={showTerminal}
-          covered={palette || dragging} width={right} zoom={zoom} />}
+          covered={palette || dragging || settingsOpen} width={right} zoom={zoom} />}
       </div>
       <StatusBar st={st} />
+      {settingsOpen && <Settings onClose={() => { setSettingsOpen(false); tabCmd('focus') }} />}
       {palette && <Palette commands={commands} onClose={() => { setPalette(false); tabCmd('focus') }} />}
     </div>
   )

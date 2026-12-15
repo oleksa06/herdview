@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { homedir } from 'node:os'
+import { homedir, userInfo } from 'node:os'
+import { getSetting } from './settings'
 import { basename } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { RpcConn } from './rpc'
@@ -11,6 +12,16 @@ interface DocNode { type?: string; content?: { terminal?: string }; children?: D
 interface DocSpace { id: string; name: string; folder?: string; machine?: string | null; tabs: { id: string; name: string; root: DocNode }[] }
 
 const HOME = homedir()
+
+/**
+ * The shell for new terminals: the one chosen in Settings, else the user's login shell
+ * (/etc/passwd). Not $SHELL or hc's own default: those are whatever started the app or the core.
+ */
+export function userShell(): string {
+  const chosen = (getSetting('prefs') as { shell?: string } | null)?.shell
+  if (chosen) return chosen
+  try { return userInfo().shell || process.env.SHELL || '/bin/sh' } catch { return process.env.SHELL || '/bin/sh' }
+}
 const AGENT_CMD: Record<Exclude<NewKind, 'shell'>, string[]> = {
   claude: ['claude'],
   codex: ['codex', '--no-daemon'],
@@ -232,9 +243,9 @@ export class HcClient extends EventEmitter {
     const sp = space ? st.spaces.find((s) => s.id === space && !s.loose) : undefined
     const first = sp?.tabs[0]?.terminals[0]
     const cwd = first && this.terminals.get(first) ? this.cwdOf(this.terminals.get(first)!) : HOME
-    const shell = process.env.SHELL || '/bin/sh'
+    const shell = userShell()
     // Agents run inside the shell, so closing the agent leaves a shell in the tab (as Herdr does).
-    const argv = kind === 'shell' ? []
+    const argv = kind === 'shell' ? [shell]
       : basename(shell) === 'fish'
         ? [shell, '-ic', 'command $argv[2..]; exec $argv[1] -i', shell, ...AGENT_CMD[kind]]
         : [shell, '-ic', '"$@"; exec "$0" -i', shell, ...AGENT_CMD[kind]]
@@ -265,7 +276,7 @@ export class HcClient extends EventEmitter {
       labels['herdr.tab'] = 'tb' + randomBytes(16).toString('hex')
       await this.rpc.call('terminal.label', { terminal: addr, labels })
     }
-    const r = await this.rpc.call<{ address: string }>('terminal.run', { argv: [], cwd: this.cwdOf(t), keep: true, no_parent: true, labels })
+    const r = await this.rpc.call<{ address: string }>('terminal.run', { argv: [userShell()], cwd: this.cwdOf(t), keep: true, no_parent: true, labels })
     return r.address
   }
 

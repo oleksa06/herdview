@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { extname, basename, join } from 'node:path'
 import { getSetting, setSetting } from './settings'
+import { prefs } from './prefs'
 import { targetIdOf, type TabsApi } from './cdp-proxy'
 import { GLOBAL_KEYS, keyName } from '../shared/keys'
 
@@ -25,7 +26,13 @@ export interface TabInfo {
 export interface DownloadInfo { id: string; name: string; path: string; received: number; total: number; state: string }
 
 const HOME_URL = 'about:blank'
-const SEARCH = 'https://www.google.com/search?q='
+const SEARCH: Record<string, string> = {
+  google: 'https://www.google.com/search?q=',
+  duckduckgo: 'https://duckduckgo.com/?q=',
+  bing: 'https://www.bing.com/search?q=',
+  kagi: 'https://kagi.com/search?q=',
+  startpage: 'https://www.startpage.com/do/search?q='
+}
 
 /** Text typed in the address bar → a URL: an address as is, anything else is a search. */
 export function toUrl(text: string): string {
@@ -34,7 +41,7 @@ export function toUrl(text: string): string {
   if (/^[a-z][a-z0-9+.-]*:/i.test(t) && !/^localhost:\d/i.test(t)) return t
   if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(t)) return 'http://' + t
   if (!/\s/.test(t) && /^[^/]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(t)) return 'https://' + t
-  return SEARCH + encodeURIComponent(t)
+  return (SEARCH[prefs().searchEngine] ?? SEARCH.google) + encodeURIComponent(t)
 }
 
 /**

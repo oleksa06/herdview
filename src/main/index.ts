@@ -11,6 +11,7 @@ import { CdpProxy } from './cdp-proxy'
 import { serveActiveTab } from './active-tab'
 import { startLimits } from './limits'
 import { registerPiStats } from './pi-stats'
+import { registerPrefs } from './prefs'
 
 // An error in the main process must not stop the app behind a modal dialog: log it and go on.
 process.on('uncaughtException', (err) => console.error('[wb] uncaught', err))
@@ -93,6 +94,7 @@ function createWindow(): BrowserWindow {
 
 app.whenReady().then(() => {
   registerSettings()
+  registerPrefs()
   const hc = new HcClient()
   registerHc(hc)
   registerPty()

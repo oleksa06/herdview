@@ -74,3 +74,22 @@ export interface Changes { root: string | null; branch: string | null; hasHead: 
 export interface LimitWindow { label: string; used: number; resetsAt: number | null }
 export interface ProviderLimits { id: 'claude' | 'codex'; name: string; at: number; windows: LimitWindow[] }
 export interface PiStats { address: string; model: string | null; contextUsed: number | null; contextWindow: number | null; tokensPerSecond: number | null; live: boolean }
+
+/** App settings (Settings window). Defaults come from the system: kitty, GTK, /etc/passwd. */
+export interface Prefs {
+  uiScale: number
+  uiFont: string
+  monoFont: string
+  termFont: string
+  /** Points, like kitty's font_size: the same size as there, whatever the UI scale. */
+  termSize: number
+  termLineHeight: number
+  termWeight: 'normal' | '500' | '600'
+  termRenderer: 'dom' | 'webgl'
+  cursorStyle: 'block' | 'bar' | 'underline'
+  cursorBlink: boolean
+  shell: string
+  searchEngine: 'google' | 'duckduckgo' | 'bing' | 'kagi' | 'startpage'
+  agentBanner: boolean
+  confirmCloseAgents: boolean
+}

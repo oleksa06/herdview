@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron'
-import type { BrowserState, Changes, PiStats, ProviderLimits, FileEntry, HcState, NewKind, RepoStatus, TextFile } from '../shared/types'
+import type { BrowserState, Changes, PiStats, Prefs, ProviderLimits, FileEntry, HcState, NewKind, RepoStatus, TextFile } from '../shared/types'
 
 // Narrow API surface for the renderer; grows with each step.
 const api = {
@@ -62,8 +62,20 @@ const api = {
       return () => ipcRenderer.off('files:changed', h)
     }
   },
+  prefs: {
+    get: (): Prefs => ipcRenderer.sendSync('prefs:get'),
+    set: (patch: Partial<Prefs>): Promise<Prefs> => ipcRenderer.invoke('prefs:set', patch),
+    reset: (): Promise<Prefs> => ipcRenderer.invoke('prefs:reset'),
+    defaults: (): Promise<Prefs> => ipcRenderer.invoke('prefs:defaults'),
+    fonts: (): Promise<{ all: string[]; mono: string[] }> => ipcRenderer.invoke('fonts:list'),
+    on: (cb: (p: Prefs) => void): (() => void) => {
+      const h = (_e: unknown, p: Prefs) => cb(p)
+      ipcRenderer.on('prefs', h)
+      return () => ipcRenderer.off('prefs', h)
+    }
+  },
   pi: {
-    stats: (terminals: { address: string; cwd: string; created_ms: number }[]): Promise<PiStats[]> => ipcRenderer.invoke('pi:stats', terminals)
+    stats: (terminals: { address: string; cwd: string; created_ms: number; argv?: string[] }[]): Promise<PiStats[]> => ipcRenderer.invoke('pi:stats', terminals)
   },
   limits: {
     get: (): Promise<ProviderLimits[]> => ipcRenderer.invoke('limits:get'),

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BrowserState, HcState } from '../shared/types'
 import { tabAgent } from './model'
 import { useNow } from './useHc'
+import { usePrefs } from './prefs'
 
 const EMPTY: BrowserState = { tabs: [], active: null, downloads: [] }
 const shown = (url: string) => (url === 'about:blank' ? '' : url)
@@ -23,6 +24,7 @@ interface Props {
 
 export default function Browser({ addressFocus, hc, onShowTerminal, covered, width, zoom }: Props) {
   const now = useNow(2000)
+  const prefs = usePrefs()
   const [st, setSt] = useState<BrowserState>(EMPTY)
   const page = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -125,7 +127,7 @@ export default function Browser({ addressFocus, hc, onShowTerminal, covered, wid
       {(() => {
         // Nothing is locked: this only says who else is clicking here.
         const a = tab && tabAgent(tab.agent, hc, now)
-        if (!a) return null
+        if (!a || !prefs.agentBanner) return null
         return (
           <div className="bbanner" style={{ ['--agent' as string]: a.color }}>
             <span className="dot pulse" style={{ background: a.color }} />

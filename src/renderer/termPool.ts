@@ -3,12 +3,14 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
+import { getPrefs, onPrefs, termPx } from './prefs'
+import type { Prefs } from '../shared/types'
 
 /**
  * xterm.js instances live outside React, one per core terminal, each with its own
  * `hc attach` viewer in the main process. Switching tabs only moves the element.
  */
-interface Entry { term: Terminal; fit: FitAddon; el: HTMLDivElement; attached: boolean; disposed: boolean }
+interface Entry { term: Terminal; fit: FitAddon; el: HTMLDivElement; attached: boolean; disposed: boolean; gl: WebglAddon | null }
 const pool = new Map<string, Entry>()
 
 const THEME = {
@@ -37,16 +39,7 @@ function attach(addr: string, e: Entry): void {
 function create(addr: string): Entry {
   const el = document.createElement('div')
   el.className = 'xterm-host'
-  const term = new Terminal({
-    fontFamily: "'JetBrains Mono', 'JetBrainsMono Nerd Font', monospace",
-    fontSize: 13,
-    lineHeight: 1.15,
-    theme: THEME,
-    scrollback: 10000,
-    allowProposedApi: true,
-    cursorBlink: true,
-    macOptionIsMeta: true
-  })
+  const term = new Terminal({ ...termOptions(getPrefs()), theme: THEME, scrollback: 10000, allowProposedApi: true, macOptionIsMeta: true })
   const fit = new FitAddon()
   term.loadAddon(fit)
   // Links in the output (and OSC 8 hyperlinks) open in the shared browser panel.
@@ -67,7 +60,7 @@ function create(addr: string): Entry {
     if (k === 'v') { navigator.clipboard.readText().then((t) => t && term.paste(t)); return false }
     return true
   })
-  const e: Entry = { term, fit, el, attached: false, disposed: false }
+  const e: Entry = { term, fit, el, attached: false, disposed: false, gl: null }
   pool.set(addr, e)
   return e
 }
@@ -78,16 +71,49 @@ export function mount(addr: string, host: HTMLElement): Entry {
   host.appendChild(e.el)
   if (!e.term.element) {
     e.term.open(e.el)
-    try {
-      const gl = new WebglAddon()
-      gl.onContextLoss(() => gl.dispose()) // falls back to the DOM renderer
-      e.term.loadAddon(gl)
-    } catch { /* no WebGL: DOM renderer */ }
+    setRenderer(e, getPrefs().termRenderer)
   }
   fitNow(addr)
   attach(addr, e)
   return e
 }
+
+function termOptions(p: Prefs) {
+  return {
+    fontFamily: `'${p.termFont}', 'JetBrains Mono', monospace`,
+    fontSize: termPx(p),
+    lineHeight: p.termLineHeight,
+    fontWeight: p.termWeight as 'normal',
+    fontWeightBold: '700' as const,
+    cursorStyle: p.cursorStyle,
+    cursorBlink: p.cursorBlink
+  }
+}
+
+/** DOM: the browser's own text (crisp, like the rest of the app). WebGL: faster, thinner text. */
+function setRenderer(e: Entry, kind: Prefs['termRenderer']): void {
+  if (kind === 'webgl' && !e.gl) {
+    try {
+      const gl = new WebglAddon()
+      gl.onContextLoss(() => { gl.dispose(); e.gl = null })
+      e.term.loadAddon(gl)
+      e.gl = gl
+    } catch { e.gl = null }
+  } else if (kind === 'dom' && e.gl) {
+    e.gl.dispose()
+    e.gl = null
+  }
+}
+
+// Settings change: every open terminal follows at once.
+onPrefs((p) => {
+  const opts = termOptions(p)
+  for (const [addr, e] of pool) {
+    Object.assign(e.term.options, opts)
+    if (e.term.element) setRenderer(e, p.termRenderer)
+    requestAnimationFrame(() => fitNow(addr))
+  }
+})
 
 export function fitNow(addr: string): void {
   const e = pool.get(addr)

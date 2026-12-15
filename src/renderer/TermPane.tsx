@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { HcState } from '../shared/types'
 import { fitNow, focus, mount } from './termPool'
 import Tag from './Tag'
+import { getPrefs } from './prefs'
 import { programOf, statusOf, STATUS_WORD } from './model'
 
 interface Props {
@@ -34,7 +35,7 @@ export default function TermPane({ st, address, focused, onFocus, canClose, onDi
   useEffect(() => { if (focused) focus(address) }, [focused, address])
 
   const close = () => {
-    if (prog.agent && !window.confirm(`Close ${prog.label} (${address})? Its terminal ends.`)) return
+    if (prog.agent && getPrefs().confirmCloseAgents && !window.confirm(`Close ${prog.label} (${address})? Its terminal ends.`)) return
     window.wb.hc.kill(address)
   }
 

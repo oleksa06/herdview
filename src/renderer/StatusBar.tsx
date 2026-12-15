@@ -40,10 +40,10 @@ export default function StatusBar({ st }: { st: HcState }) {
   useEffect(() => {
     if (!pis.length) { setPi([]); return }
     let alive = true
-    const load = () => window.wb.pi.stats(pis.map((t) => ({ address: t.address, cwd: t.foreground?.cwd || t.cwd, created_ms: t.created_ms })))
+    const load = () => window.wb.pi.stats(pis.map((t) => ({ address: t.address, cwd: t.foreground?.cwd || t.cwd, created_ms: t.created_ms, argv: t.foreground?.argv ?? t.argv })))
       .then((s) => alive && setPi(s)).catch(() => {})
     load()
-    const id = setInterval(load, 2000)
+    const id = setInterval(load, 1000)
     return () => { alive = false; clearInterval(id) }
   }, [piKey])
 
@@ -51,7 +51,7 @@ export default function StatusBar({ st }: { st: HcState }) {
   const needs = live.filter((t) => statusOf(t) === 'blocked').length
   const shown = limits.filter((p) => (p.id === 'claude' ? open.has('claude-code') || open.has('claude') : open.has('codex')))
   // One pi in the bar: the one generating, else the one that wrote last.
-  const p = pi.find((x) => x.live) ?? pi.find((x) => x.contextUsed != null)
+  const p = pi.find((x) => x.live) ?? pi.find((x) => x.contextUsed != null) ?? pi.find((x) => x.model)
 
   return (
     <footer className="sbar">
@@ -85,7 +85,7 @@ export default function StatusBar({ st }: { st: HcState }) {
               <Meter pct={(p.contextUsed / p.contextWindow) * 100} color="var(--pi)" />
               <b className="sv">{k(p.contextUsed)}/{k(p.contextWindow)}</b>
             </span>
-          ) : !p && <span className="sreset">waiting for the first answer</span>}
+          ) : !p?.model && <span className="sreset">waiting for the first answer</span>}
         </span>
       )}
       <div className="sgap" />

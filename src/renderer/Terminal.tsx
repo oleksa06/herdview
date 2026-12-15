@@ -5,6 +5,7 @@ import type { Selection } from './Sidebar'
 import TermPane from './TermPane'
 import Tag from './Tag'
 import { focus as focusTerm } from './termPool'
+import { getPrefs } from './prefs'
 import { leadOf, programOf, statusOf, tabStatus, tabTitle } from './model'
 
 interface Props {
@@ -22,7 +23,7 @@ interface Props {
 /** Closing a tab ends its terminals (their helpers end with them); Herdr then drops the tab. */
 function closeTab(tab: Tab, st: HcState): void {
   const agents = tab.terminals.map((a) => st.terminals[a]).filter((t) => programOf(t).agent)
-  if (agents.length) {
+  if (agents.length && getPrefs().confirmCloseAgents) {
     const names = agents.map((t) => `${programOf(t).label} (${t.address})`).join(', ')
     if (!window.confirm(`Close this tab? This ends ${names}.`)) return
   }
@@ -55,7 +56,7 @@ export default function Terminal({ st, sel, onSelect, onCreate, peek, onPeekClos
       else if (cmd === 'pane.split' && focused) window.wb.hc.split(focused)
       else if (cmd === 'pane.close' && focused) {
         const t = st.terminals[focused]
-        if (programOf(t).agent && !window.confirm(`Close ${programOf(t).label} (${focused})? Its terminal ends.`)) return
+        if (programOf(t).agent && getPrefs().confirmCloseAgents && !window.confirm(`Close ${programOf(t).label} (${focused})? Its terminal ends.`)) return
         window.wb.hc.kill(focused)
       } else if (cmd === 'pane.go' && focused) {
         // The nearest pane on that side, by where the panes are on screen.
