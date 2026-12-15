@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { HcState } from '../shared/types'
 import { fitNow, focus, mount } from './termPool'
+import Tag from './Tag'
 import { programOf, statusOf, STATUS_WORD } from './model'
 
 interface Props {
@@ -33,21 +34,21 @@ export default function TermPane({ st, address, focused, onFocus, canClose, onDi
   useEffect(() => { if (focused) focus(address) }, [focused, address])
 
   const close = () => {
-    if (prog.agent && !window.confirm(`Закрыть ${prog.label} (${address})? Терминал завершится.`)) return
+    if (prog.agent && !window.confirm(`Close ${prog.label} (${address})? Its terminal ends.`)) return
     window.wb.hc.kill(address)
   }
 
   return (
     <div className={`pane ${focused ? 'focused' : ''}`} data-addr={address} onMouseDown={onFocus}>
       <div className="phead">
-        <span className={`dot ${status === 'working' ? 'pulse' : ''}`} style={{ background: prog.agent ? prog.color : 'var(--line2)' }} />
-        <span className="pprog">{onDismiss ? `суб-агент · ${t?.name || prog.label}` : prog.label}</span>
+        <Tag t={t} status={status} />
+        <span className="pprog">{onDismiss ? `helper · ${t?.name || prog.label}` : prog.label}</span>
         {status && status !== 'idle' && <span className={`badge ${status}`}>{STATUS_WORD[status]}</span>}
         <span className="pcwd">{shortPath(t?.foreground?.cwd ?? t?.cwd, st.home)}</span>
         <span className="paddr">{address}</span>
-        {!onDismiss && <button className="pbtn" title="Разделить вправо" onClick={() => window.wb.hc.split(address)}>⇥</button>}
-        {canClose && <button className="pbtn" title="Закрыть терминал" onClick={close}>✕</button>}
-        {onDismiss && <button className="pbtn pdismiss" title="Скрыть (агент продолжит работать)" onClick={onDismiss}>скрыть</button>}
+        {!onDismiss && <button className="pbtn" title="Split right" onClick={() => window.wb.hc.split(address)}>⇥</button>}
+        {canClose && <button className="pbtn" title="Close terminal" onClick={close}>✕</button>}
+        {onDismiss && <button className="pbtn pdismiss" title="Hide (the agent keeps working)" onClick={onDismiss}>hide</button>}
       </div>
       <div className="pbody" ref={host} />
     </div>

@@ -3,6 +3,7 @@ import type { HcState, LayoutNode, NewKind, Tab } from '../shared/types'
 import NewMenu from './NewMenu'
 import type { Selection } from './Sidebar'
 import TermPane from './TermPane'
+import Tag from './Tag'
 import { focus as focusTerm } from './termPool'
 import { leadOf, programOf, statusOf, tabStatus, tabTitle } from './model'
 
@@ -23,7 +24,7 @@ function closeTab(tab: Tab, st: HcState): void {
   const agents = tab.terminals.map((a) => st.terminals[a]).filter((t) => programOf(t).agent)
   if (agents.length) {
     const names = agents.map((t) => `${programOf(t).label} (${t.address})`).join(', ')
-    if (!window.confirm(`Закрыть вкладку? Завершатся: ${names}.`)) return
+    if (!window.confirm(`Close this tab? This ends ${names}.`)) return
   }
   for (const a of tab.terminals) window.wb.hc.kill(a)
 }
@@ -54,7 +55,7 @@ export default function Terminal({ st, sel, onSelect, onCreate, peek, onPeekClos
       else if (cmd === 'pane.split' && focused) window.wb.hc.split(focused)
       else if (cmd === 'pane.close' && focused) {
         const t = st.terminals[focused]
-        if (programOf(t).agent && !window.confirm(`Закрыть ${programOf(t).label} (${focused})? Терминал завершится.`)) return
+        if (programOf(t).agent && !window.confirm(`Close ${programOf(t).label} (${focused})? Its terminal ends.`)) return
         window.wb.hc.kill(focused)
       } else if (cmd === 'pane.go' && focused) {
         // The nearest pane on that side, by where the panes are on screen.
@@ -105,19 +106,18 @@ export default function Terminal({ st, sel, onSelect, onCreate, peek, onPeekClos
             <div key={t.id} role="button" className={`wtab ${t.id === sel.tab ? 'on' : ''}`}
               onClick={() => onSelect(space.id, t.id)}
               onAuxClick={(e) => { if (e.button === 1) closeTab(t, st) }}>
-              <span className={`dot ${status === 'working' ? 'pulse' : ''}`}
-                style={{ background: programOf(lead).agent ? programOf(lead).color : 'var(--line2)' }} />
+              <Tag t={leadOf(t, st) ?? lead} status={status} />
               <span className="wtitle">{tabTitle(t, i, st)}</span>
               {status === 'blocked' && <span className="badge blocked">!</span>}
-              <button className="wclose" title="Закрыть вкладку (средняя кнопка мыши — тоже)"
+              <button className="wclose" title="Close tab (middle click works too)"
                 onClick={(e) => { e.stopPropagation(); closeTab(t, st) }}>✕</button>
             </div>
           )
         })}
         {space && !space.loose && (
           <span className="wtab-add">
-            <button onClick={() => setMenu(!menu)} title="Новая вкладка">+</button>
-            {menu && <NewMenu title="Новая вкладка" onClose={() => setMenu(false)} onPick={(k) => onCreate(k, space.id)} />}
+            <button onClick={() => setMenu(!menu)} title="New tab">+</button>
+            {menu && <NewMenu title="New tab" onClose={() => setMenu(false)} onPick={(k) => onCreate(k, space.id)} />}
           </span>
         )}
       </div>
@@ -131,7 +131,7 @@ export default function Terminal({ st, sel, onSelect, onCreate, peek, onPeekClos
           )}
         </div>
       ) : (
-        <div className="tplaceholder">Выбери вкладку слева или открой новую</div>
+        <div className="tplaceholder">Pick a tab on the left or open a new one</div>
       )}
     </main>
   )

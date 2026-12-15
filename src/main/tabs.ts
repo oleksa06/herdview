@@ -262,6 +262,13 @@ export class Tabs implements TabsApi {
     this.tabOfTarget(targetId).then((id) => { if (id != null) this.select(id) })
   }
 
+  /** A picture of the shown tab, to stand in for it while something covers the panel. */
+  async snapshot(): Promise<string | null> {
+    const wc = this.active != null ? live(this.views.get(this.active)) : null
+    if (!wc || !this.bounds) return null
+    try { return (await wc.capturePage()).toDataURL() } catch { return null }
+  }
+
   focusPage(): void {
     if (this.active != null) live(this.views.get(this.active))?.focus()
   }
@@ -329,19 +336,19 @@ export class Tabs implements TabsApi {
     const items: Electron.MenuItemConstructorOptions[] = []
     if (p.linkURL) {
       items.push(
-        { label: 'Открыть ссылку в новой вкладке', click: () => this.create(p.linkURL, false) },
-        { label: 'Копировать адрес ссылки', click: () => clipboard.writeText(p.linkURL) },
+        { label: 'Open link in new tab', click: () => this.create(p.linkURL, false) },
+        { label: 'Copy link address', click: () => clipboard.writeText(p.linkURL) },
         { type: 'separator' }
       )
     }
-    if (p.isEditable) items.push({ role: 'cut', label: 'Вырезать' }, { role: 'copy', label: 'Копировать' }, { role: 'paste', label: 'Вставить' }, { type: 'separator' })
-    else if (p.selectionText) items.push({ role: 'copy', label: 'Копировать' }, { type: 'separator' })
+    if (p.isEditable) items.push({ role: 'cut', label: 'Cut' }, { role: 'copy', label: 'Copy' }, { role: 'paste', label: 'Paste' }, { type: 'separator' })
+    else if (p.selectionText) items.push({ role: 'copy', label: 'Copy' }, { type: 'separator' })
     items.push(
-      { label: 'Назад', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
-      { label: 'Вперёд', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
-      { label: 'Обновить', click: () => wc.reload() },
+      { label: 'Back', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
+      { label: 'Forward', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
+      { label: 'Reload', click: () => wc.reload() },
       { type: 'separator' },
-      { label: 'Исследовать элемент', click: () => wc.inspectElement(p.x, p.y) }
+      { label: 'Inspect', click: () => wc.inspectElement(p.x, p.y) }
     )
     Menu.buildFromTemplate(items).popup({ window: this.win })
   }
@@ -349,8 +356,8 @@ export class Tabs implements TabsApi {
 
 function errorPage(url: string, desc: string, code: number): string {
   const esc = (x: string) => x.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
-  return `<!doctype html><title>Не открылось</title><body style="font:14px system-ui;background:#16171A;color:#B4B2AC;padding:48px">
-<h2 style="color:#ECEAE4;font-weight:600">Страница не открылась</h2><p style="font-family:monospace">${esc(url)}</p>
+  return `<!doctype html><title>Can't open</title><body style="font:14px system-ui;background:#16171A;color:#B4B2AC;padding:48px">
+<h2 style="color:#ECEAE4;font-weight:600">This page didn't open</h2><p style="font-family:monospace">${esc(url)}</p>
 <p>${esc(desc)} (${code})</p></body>`
 }
 
@@ -379,4 +386,5 @@ export function registerTabs(tabs: Tabs): void {
   ipcMain.handle('tabs:navigate', (_e, id: number, action: string) => tabs.navigate(id, action))
   ipcMain.on('tabs:bounds', (_e, b: Rectangle | null) => tabs.setBounds(b))
   ipcMain.handle('tabs:focus-page', () => tabs.focusPage())
+  ipcMain.handle('tabs:snapshot', () => tabs.snapshot())
 }

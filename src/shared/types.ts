@@ -73,3 +73,4 @@ export interface ChangedFile { path: string; status: FileMark; fresh: boolean; a
 export interface Changes { root: string | null; branch: string | null; hasHead: boolean; files: ChangedFile[]; limited: boolean; error: string | null }
 export interface LimitWindow { label: string; used: number; resetsAt: number | null }
 export interface ProviderLimits { id: 'claude' | 'codex'; name: string; at: number; windows: LimitWindow[] }
+export interface PiStats { address: string; model: string | null; contextUsed: number | null; contextWindow: number | null; tokensPerSecond: number | null; live: boolean }

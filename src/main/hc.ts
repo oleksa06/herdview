@@ -73,7 +73,7 @@ export class HcClient extends EventEmitter {
     this.docConn = docConn
     const fail = (e?: Error) => {
       if (this.rpc !== rpc) return
-      this.error = e?.message ?? 'hc отключился'
+      this.error = e?.message ?? 'hc disconnected'
       rpc.close(); events.close(); docConn.close()
       this.rpc = this.events = this.docConn = null
       this.changed()
@@ -201,7 +201,7 @@ export class HcClient extends EventEmitter {
     }
 
     // 3. Everything else that isn't someone's helper: one tab each in a loose group.
-    const loose: Space = { id: 'loose', name: 'Вне пространств', named: true, machine: null, tabs: [], loose: true }
+    const loose: Space = { id: 'loose', name: 'Other terminals', named: true, machine: null, tabs: [], loose: true }
     for (const t of rest) {
       if (placed.has(t.address)) continue
       if (t.parent && this.terminals.get(t.parent)?.state === 'live') continue // shown under its parent
@@ -227,7 +227,7 @@ export class HcClient extends EventEmitter {
 
   /** A new terminal: in a new tab of `space`, or in a new space. Herdr adopts it by its labels. */
   async create(kind: NewKind, space?: string): Promise<string> {
-    if (!this.rpc) throw new Error('hc не подключён')
+    if (!this.rpc) throw new Error('hc is not connected')
     const st = this.state()
     const sp = space ? st.spaces.find((s) => s.id === space && !s.loose) : undefined
     const first = sp?.tabs[0]?.terminals[0]
@@ -254,7 +254,7 @@ export class HcClient extends EventEmitter {
   /** A shell beside `addr`, in its tab and folder (Herdr lays it out to the right). */
   async split(addr: string): Promise<string> {
     const t = this.terminals.get(addr)
-    if (!t || !this.rpc) throw new Error('нет такого терминала')
+    if (!t || !this.rpc) throw new Error('no such terminal')
     const space = t.labels?.['herdr.space'] ?? this.state().spaces.find((s) => s.tabs.some((x) => x.terminals.includes(addr)))?.id
     const tab = t.labels?.['herdr.tab'] ?? this.state().spaces.flatMap((s) => s.tabs).find((x) => x.terminals.includes(addr))?.id
     const labels: Record<string, string> = {}

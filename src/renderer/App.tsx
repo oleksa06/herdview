@@ -19,6 +19,7 @@ interface Widths { sidebar: number; browser: number; files: number; changes: num
 const setting = <T,>(key: string, fallback: T): T => (window.wb.settings.get(key) as T | null) ?? fallback
 const tabCmd = (cmd: string, dir?: string) => window.dispatchEvent(new CustomEvent('wb:tab', { detail: { cmd, dir } }))
 const PANEL_NAME: Record<Panel, string> = { browser: 'Browser', files: 'Files', changes: 'Changes' }
+const PANEL_KEY: Record<Panel, string> = { browser: 'B', files: 'F', changes: 'G' } // Alt+Shift+…
 
 /** A drag handle between columns; `sign` is +1 when dragging right widens the column. */
 function Resizer({ onDrag, onStart, onEnd }: { onDrag: (dx: number) => void; onStart: () => void; onEnd: () => void }) {
@@ -179,29 +180,29 @@ export default function App() {
   const commands = useMemo<Command[]>(() => {
     const k = (c: string) => keyLabel(c)
     const list: Command[] = [
-      { id: 'tab.new', label: 'Новая вкладка — терминал', hint: k('tab.new'), run: () => create('shell', realSpace) },
-      { id: 'tab.claude', label: 'Новая вкладка — Claude Code', run: () => create('claude', realSpace) },
-      { id: 'tab.codex', label: 'Новая вкладка — Codex', run: () => create('codex', realSpace) },
-      { id: 'tab.pi', label: 'Новая вкладка — pi', run: () => create('pi', realSpace) },
-      { id: 'space.new', label: 'Новое пространство — терминал', hint: k('space.new'), run: () => create('shell') },
-      { id: 'space.claude', label: 'Новое пространство — Claude Code', run: () => create('claude') },
-      { id: 'space.codex', label: 'Новое пространство — Codex', run: () => create('codex') },
-      { id: 'space.pi', label: 'Новое пространство — pi', run: () => create('pi') },
-      { id: 'pane.split', label: 'Разделить вправо', hint: k('pane.split:right'), run: () => run('pane.split') },
-      { id: 'pane.close', label: 'Закрыть панель терминала', hint: k('pane.close'), run: () => run('pane.close') },
-      { id: 'tab.close', label: 'Закрыть вкладку', hint: k('tab.close'), run: () => run('tab.close') },
+      { id: 'tab.new', label: 'New tab: terminal', hint: k('tab.new'), run: () => create('shell', realSpace) },
+      { id: 'tab.claude', label: 'New tab: Claude Code', run: () => create('claude', realSpace) },
+      { id: 'tab.codex', label: 'New tab: Codex', run: () => create('codex', realSpace) },
+      { id: 'tab.pi', label: 'New tab: pi', run: () => create('pi', realSpace) },
+      { id: 'space.new', label: 'New space: terminal', hint: k('space.new'), run: () => create('shell') },
+      { id: 'space.claude', label: 'New space: Claude Code', run: () => create('claude') },
+      { id: 'space.codex', label: 'New space: Codex', run: () => create('codex') },
+      { id: 'space.pi', label: 'New space: pi', run: () => create('pi') },
+      { id: 'pane.split', label: 'Split right', hint: k('pane.split:right'), run: () => run('pane.split') },
+      { id: 'pane.close', label: 'Close terminal pane', hint: k('pane.close'), run: () => run('pane.close') },
+      { id: 'tab.close', label: 'Close tab', hint: k('tab.close'), run: () => run('tab.close') },
       ...(['browser', 'files', 'changes'] as Panel[]).map((p) => ({
-        id: 'panel.' + p, label: `${panel === p ? 'Скрыть' : 'Показать'} ${PANEL_NAME[p]}`, hint: k('panel.toggle:' + p), run: () => toggle(p)
+        id: 'panel.' + p, label: `${panel === p ? 'Hide' : 'Show'} ${PANEL_NAME[p]}`, hint: k('panel.toggle:' + p), run: () => toggle(p)
       })),
-      { id: 'sidebar', label: sidebarHidden ? 'Показать сайдбар' : 'Скрыть сайдбар', hint: k('layout.toggle:sidebar'), run: () => setSidebarHidden((h) => !h) },
-      { id: 'view.projects', label: 'Сайдбар: проекты', run: () => window.dispatchEvent(new CustomEvent('wb:sidebar', { detail: 'projects' })) },
-      { id: 'view.sessions', label: 'Сайдбар: сессии', run: () => window.dispatchEvent(new CustomEvent('wb:sidebar', { detail: 'sessions' })) },
-      { id: 'browser.new', label: 'Браузер: новая вкладка', run: () => { setPanel('browser'); window.wb.browser.create().then(() => setAddressFocus((n) => n + 1)) } },
-      { id: 'browser.address', label: 'Браузер: адресная строка', hint: 'Ctrl+L', run: () => { setPanel('browser'); setAddressFocus((n) => n + 1) } },
-      { id: 'zoom.in', label: 'Крупнее', hint: k('app.zoom_in'), run: () => run('app.zoom_in') },
-      { id: 'zoom.out', label: 'Мельче', hint: k('app.zoom_out'), run: () => run('app.zoom_out') },
-      { id: 'zoom.reset', label: 'Обычный масштаб', hint: k('app.zoom_reset'), run: () => run('app.zoom_reset') },
-      { id: 'widths.reset', label: 'Сбросить ширину колонок', run: () => { const w = { sidebar: 260, browser: Math.round(window.innerWidth * 0.42), files: 380, changes: 380 }; setWidths(w); window.wb.settings.set('widths', w) } }
+      { id: 'sidebar', label: sidebarHidden ? 'Show sidebar' : 'Hide sidebar', hint: k('layout.toggle:sidebar'), run: () => setSidebarHidden((h) => !h) },
+      { id: 'view.projects', label: 'Sidebar: projects', run: () => window.dispatchEvent(new CustomEvent('wb:sidebar', { detail: 'projects' })) },
+      { id: 'view.sessions', label: 'Sidebar: sessions', run: () => window.dispatchEvent(new CustomEvent('wb:sidebar', { detail: 'sessions' })) },
+      { id: 'browser.new', label: 'Browser: new tab', run: () => { setPanel('browser'); window.wb.browser.create().then(() => setAddressFocus((n) => n + 1)) } },
+      { id: 'browser.address', label: 'Browser: address bar', hint: 'Ctrl+L', run: () => { setPanel('browser'); setAddressFocus((n) => n + 1) } },
+      { id: 'zoom.in', label: 'Zoom in', hint: k('app.zoom_in'), run: () => run('app.zoom_in') },
+      { id: 'zoom.out', label: 'Zoom out', hint: k('app.zoom_out'), run: () => run('app.zoom_out') },
+      { id: 'zoom.reset', label: 'Reset zoom', hint: k('app.zoom_reset'), run: () => run('app.zoom_reset') },
+      { id: 'widths.reset', label: 'Reset column widths', run: () => { const w = { sidebar: 260, browser: Math.round(window.innerWidth * 0.42), files: 380, changes: 380 }; setWidths(w); window.wb.settings.set('widths', w) } }
     ]
     // Every tab, to jump to by name.
     for (const s of st.spaces) s.tabs.forEach((t, i) => {
@@ -219,12 +220,12 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <span className="appname">workbench</span>
-        <button className="tpal" onClick={() => setPalette(true)} title="Палитра команд">⌕ Команды <span>Ctrl+Shift+P</span></button>
+        <span className="appname"><i className="logo" />workbench</span>
+        <button className="tpal" onClick={() => setPalette(true)} title="Command palette">Commands <span>Ctrl+Shift+P</span></button>
         <div className="spacer" />
         {(['files', 'changes', 'browser'] as Panel[]).map((p) => (
           <button key={p} className={`ttab ${panel === p ? 'on' : ''}`} onClick={() => toggle(p)}
-            title={keyLabel('panel.toggle:' + p) ?? ''}>{PANEL_NAME[p]}</button>
+            title={keyLabel('panel.toggle:' + p) ?? ''}><span className="tkey">[{PANEL_KEY[p]}]</span>{PANEL_NAME[p]}</button>
         ))}
       </header>
       <div className={`cols ${dragging ? 'dragging' : ''}`}>

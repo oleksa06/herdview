@@ -56,7 +56,7 @@ const run = (args: string[], cwd: string) => git(args, cwd).then((out) => ({ ok:
 /** Uncommitted changes of the repo around `cwd`, with line counts (Herdr's Changes panel). */
 export async function changes(cwd: string): Promise<Changes> {
   const top = await run(['rev-parse', '--show-toplevel'], cwd)
-  if (!top.ok) return { root: null, branch: null, hasHead: false, files: [], limited: false, error: 'Не git-репозиторий' }
+  if (!top.ok) return { root: null, branch: null, hasHead: false, files: [], limited: false, error: 'Not a git repository' }
   const root = top.out.trim()
   const branch = await git(['rev-parse', '--abbrev-ref', 'HEAD'], root).then((x) => x.trim(), () => null)
   const st = await run(['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all'], root)
@@ -99,7 +99,7 @@ const countLines = (t: string) => (t ? t.split('\n').length - Number(t.endsWith(
 export async function fileDiff(root: string, path: string, fresh: boolean, hasHead: boolean): Promise<string[]> {
   if (fresh || !hasHead) {
     const t = await readText(join(root, path))
-    if (t.text == null) return [t.error ?? 'Нет предпросмотра']
+    if (t.text == null) return [t.error ?? 'No preview']
     const lines = t.text.replace(/\n$/, '').split('\n')
     return [`@@ -0,0 +1,${lines.length} @@`, ...lines.slice(0, 3000).map((l) => '+' + l)]
   }
@@ -107,7 +107,7 @@ export async function fileDiff(root: string, path: string, fresh: boolean, hasHe
   if (!r.ok) return [r.out]
   const all = r.out.slice(0, 1_000_000).replace(/\n$/, '').split('\n')
   const first = all.findIndex((l) => l.startsWith('@@') || l.startsWith('Binary'))
-  return first < 0 ? ['Нет текстового диффа'] : all.slice(first, first + 5000)
+  return first < 0 ? ['No text diff'] : all.slice(first, first + 5000)
 }
 
 /** Commit everything, as Herdr's Changes panel does: `git add -A` then `git commit -m`. */
@@ -129,11 +129,11 @@ export async function readText(path: string): Promise<{ text: string | null; err
       const { size } = await fh.stat()
       const buf = Buffer.alloc(Math.min(size, PREVIEW_MAX))
       await fh.read(buf, 0, buf.length, 0)
-      if (buf.includes(0)) return { text: null, error: 'Двоичный файл — без предпросмотра', truncated: false }
+      if (buf.includes(0)) return { text: null, error: 'Binary file: no preview', truncated: false }
       return { text: buf.toString('utf8'), error: null, truncated: size > PREVIEW_MAX }
     } finally { await fh.close() }
   } catch (e) {
-    return { text: null, error: `Не удалось прочитать: ${(e as Error).message}`, truncated: false }
+    return { text: null, error: `Cannot read it: ${(e as Error).message}`, truncated: false }
   }
 }
 

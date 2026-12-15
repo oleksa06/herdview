@@ -12,9 +12,9 @@ interface Entry { term: Terminal; fit: FitAddon; el: HTMLDivElement; attached: b
 const pool = new Map<string, Entry>()
 
 const THEME = {
-  background: '#0E0F11', foreground: '#D8D6D0', cursor: '#E58A62', cursorAccent: '#0E0F11',
-  selectionBackground: '#E58A6240',
-  black: '#1A1B1F', red: '#E06C75', green: '#8FC27A', yellow: '#E5C062', blue: '#7A9DFF', magenta: '#C792EA', cyan: '#5CC8BE', white: '#B4B2AC',
+  background: '#0a0a0a', foreground: '#d6d6d6', cursor: '#fafafa', cursorAccent: '#0a0a0a',
+  selectionBackground: '#ffffff33',
+  black: '#1c1c1c', red: '#E06C75', green: '#8FC27A', yellow: '#E5C062', blue: '#7A9DFF', magenta: '#C792EA', cyan: '#5CC8BE', white: '#B4B2AC',
   brightBlack: '#5C6068', brightRed: '#F07F88', brightGreen: '#A6D98F', brightYellow: '#F2D27A', brightBlue: '#97B3FF', brightMagenta: '#D7A8F5', brightCyan: '#7FDCD3', brightWhite: '#ECEAE4'
 }
 

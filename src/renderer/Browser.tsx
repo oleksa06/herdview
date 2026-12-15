@@ -34,11 +34,27 @@ export default function Browser({ addressFocus, hc, onShowTerminal, covered, wid
     return window.wb.browser.onState(setSt)
   }, [])
 
+  // While something of ours covers the page (palette, dragging a column), a picture of it
+  // stands in for the native view, which can't be drawn over.
+  const [still, setStill] = useState<string | null>(null)
+  const [hidden, setHidden] = useState(false)
+  useEffect(() => {
+    let alive = true
+    if (covered) {
+      window.wb.browser.snapshot().then((url) => { if (alive) { setStill(url); setHidden(true) } })
+    } else {
+      setHidden(false)
+      const t = setTimeout(() => alive && setStill(null), 150) // keep the picture until the page is back
+      return () => { alive = false; clearTimeout(t) }
+    }
+    return () => { alive = false }
+  }, [covered])
+
   // Report the page area's place so the native view follows it; hide it when unmounted.
   useLayoutEffect(() => {
     const el = page.current!
     const send = () => {
-      if (covered) return window.wb.browser.bounds(null)
+      if (hidden) return window.wb.browser.bounds(null)
       // CSS pixels → window pixels: the app's zoom (Ctrl+= / Ctrl+-) scales the page area too.
       const r = el.getBoundingClientRect(), z = window.wb.zoom.get()
       window.wb.browser.bounds({ x: r.left * z, y: r.top * z, width: r.width * z, height: r.height * z })
@@ -48,7 +64,7 @@ export default function Browser({ addressFocus, hc, onShowTerminal, covered, wid
     ro.observe(el)
     window.addEventListener('resize', send)
     return () => { ro.disconnect(); window.removeEventListener('resize', send); window.wb.browser.bounds(null) }
-  }, [covered, zoom])
+  }, [hidden, zoom])
 
   // Ctrl+L / Ctrl+T (also from inside a page) put the cursor in the address bar.
   useEffect(() => {
@@ -73,21 +89,21 @@ export default function Browser({ addressFocus, hc, onShowTerminal, covered, wid
             onClick={() => window.wb.browser.select(t.id)}
             onAuxClick={(e) => { if (e.button === 1) window.wb.browser.close(t.id) }}>
             {t.loading ? <span className="bspin" /> : t.favicon ? <img className="bfav" src={t.favicon} alt="" /> : <span className="bfav none" />}
-            {(() => { const a = tabAgent(t.agent, hc, now); return a && <span className="dot pulse" title={`${a.label} работает в этой вкладке`} style={{ background: a.color }} /> })()}
-            <span className="btitle">{t.title && t.title !== 'about:blank' ? t.title : 'Новая вкладка'}</span>
-            <button className="wclose" title="Закрыть вкладку"
+            {(() => { const a = tabAgent(t.agent, hc, now); return a && <span className="dot pulse" title={`${a.label} is working in this tab`} style={{ background: a.color }} /> })()}
+            <span className="btitle">{t.title && t.title !== 'about:blank' ? t.title : 'New tab'}</span>
+            <button className="wclose" title="Close tab"
               onClick={(e) => { e.stopPropagation(); window.wb.browser.close(t.id) }}>✕</button>
           </div>
         ))}
-        <button className="btab-add" title="Новая вкладка (Ctrl+T)"
+        <button className="btab-add" title="New tab (Ctrl+T)"
           onClick={async () => { await window.wb.browser.create(); input.current?.focus() }}>+</button>
       </div>
       <div className="addr">
-        <button className="navb" disabled={!tab?.canBack} title="Назад (Alt+←)" onClick={() => tab && window.wb.browser.navigate(tab.id, 'back')}>‹</button>
-        <button className="navb" disabled={!tab?.canForward} title="Вперёд (Alt+→)" onClick={() => tab && window.wb.browser.navigate(tab.id, 'forward')}>›</button>
-        <button className="navb" title={tab?.loading ? 'Остановить' : 'Обновить (Ctrl+R)'}
+        <button className="navb" disabled={!tab?.canBack} title="Back (Alt+←)" onClick={() => tab && window.wb.browser.navigate(tab.id, 'back')}>‹</button>
+        <button className="navb" disabled={!tab?.canForward} title="Forward (Alt+→)" onClick={() => tab && window.wb.browser.navigate(tab.id, 'forward')}>›</button>
+        <button className="navb" title={tab?.loading ? 'Stop' : 'Reload (Ctrl+R)'}
           onClick={() => tab && window.wb.browser.navigate(tab.id, tab.loading ? 'stop' : 'reload')}>{tab?.loading ? '✕' : '↻'}</button>
-        <input ref={input} className="url" placeholder="адрес или поиск" spellCheck={false}
+        <input ref={input} className="url" placeholder="Search or enter address" spellCheck={false}
           value={draft ?? shown(tab?.url ?? '')}
           onChange={(e) => setDraft(e.target.value)}
           onFocus={(e) => e.target.select()}
@@ -101,7 +117,11 @@ export default function Browser({ addressFocus, hc, onShowTerminal, covered, wid
           </span>
         )}
       </div>
-      <div className="page" ref={page} />
+      <div className="page" ref={page}>
+        {/* At its own size, anchored top-left: while a column is dragged it is cropped, not stretched. */}
+        {still && <img className="still" src={still} alt=""
+          onLoad={(e) => { e.currentTarget.style.width = `${e.currentTarget.naturalWidth / window.devicePixelRatio}px` }} />}
+      </div>
       {(() => {
         // Nothing is locked: this only says who else is clicking here.
         const a = tab && tabAgent(tab.agent, hc, now)
@@ -109,9 +129,9 @@ export default function Browser({ addressFocus, hc, onShowTerminal, covered, wid
         return (
           <div className="bbanner" style={{ ['--agent' as string]: a.color }}>
             <span className="dot pulse" style={{ background: a.color }} />
-            <span>{a.label} работает в этой вкладке</span>
+            <span>{a.label} is working in this tab</span>
             {a.terminal && <span className="baddr">{a.terminal}</span>}
-            {a.terminal && <button className="bjump" onClick={() => onShowTerminal(a.terminal!)}>к терминалу</button>}
+            {a.terminal && <button className="bjump" onClick={() => onShowTerminal(a.terminal!)}>Go to terminal</button>}
           </div>
         )
       })()}

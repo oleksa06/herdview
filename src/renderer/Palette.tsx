@@ -51,7 +51,7 @@ export default function Palette({ commands, onClose }: { commands: Command[]; on
   return (
     <div className="pal-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="pal">
-        <input ref={input} className="pal-in" placeholder="Команда или вкладка…" value={q} spellCheck={false}
+        <input ref={input} className="pal-in" placeholder="Run a command or go to a tab…" value={q} spellCheck={false}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') { e.preventDefault(); setI((x) => Math.min(x + 1, shown.length - 1)) }
@@ -68,7 +68,7 @@ export default function Palette({ commands, onClose }: { commands: Command[]; on
               {c.hint && <span className="pal-hint">{c.hint}</span>}
             </div>
           ))}
-          {!shown.length && <div className="pal-empty">Ничего не нашлось</div>}
+          {!shown.length && <div className="pal-empty">No matches</div>}
         </div>
       </div>
     </div>

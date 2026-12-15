@@ -10,6 +10,7 @@ import { registerFiles } from './files'
 import { CdpProxy } from './cdp-proxy'
 import { serveActiveTab } from './active-tab'
 import { startLimits } from './limits'
+import { registerPiStats } from './pi-stats'
 
 // An error in the main process must not stop the app behind a modal dialog: log it and go on.
 process.on('uncaughtException', (err) => console.error('[wb] uncaught', err))
@@ -41,7 +42,7 @@ function createWindow(): BrowserWindow {
     height: saved.height,
     minWidth: 900,
     minHeight: 560,
-    backgroundColor: '#0E0F11',
+    backgroundColor: '#0a0a0a',
     title: 'workbench',
     autoHideMenuBar: true,
     show: false,
@@ -52,6 +53,8 @@ function createWindow(): BrowserWindow {
       sandbox: true
     }
   })
+  // No menu bar, not even on Alt (Alt is ours: Herdr's keys use it).
+  win.removeMenu()
   win.once('ready-to-show', () => { if (saved.maximized) win.maximize(); win.show() })
   let sizeTimer: NodeJS.Timeout | null = null
   const saveSize = () => {
@@ -95,6 +98,7 @@ app.whenReady().then(() => {
   registerPty()
   registerFiles()
   startLimits()
+  registerPiStats()
   hc.start()
   const win = createWindow()
   const tabs = new Tabs(win)

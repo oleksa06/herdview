@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { HcState, HcTerminal, NewKind, Space, Tab } from '../shared/types'
 import NewMenu from './NewMenu'
+import Tag from './Tag'
 import { useNow } from './useHc'
 import {
   STATUS_WORD, type Status, helpers, leadOf, programOf, since, spaceStatus, statusOf, tabStatus, tabTitle
@@ -19,10 +20,10 @@ interface Props {
 
 type View = 'projects' | 'sessions'
 const SECTIONS: { status: Status; label: string }[] = [
-  { status: 'blocked', label: 'Нужен ты' },
-  { status: 'done', label: 'Готово' },
-  { status: 'working', label: 'Работает' },
-  { status: 'idle', label: 'Простаивают' }
+  { status: 'blocked', label: 'Needs you' },
+  { status: 'done', label: 'Done' },
+  { status: 'working', label: 'Working' },
+  { status: 'idle', label: 'Idle' }
 ]
 
 function Badge({ status, at, now }: { status: Status | null; at?: number | null; now: number }) {
@@ -31,10 +32,7 @@ function Badge({ status, at, now }: { status: Status | null; at?: number | null;
   return <span className={`badge ${status}`}>{STATUS_WORD[status]}</span>
 }
 
-function Dot({ t, status }: { t: HcTerminal | undefined; status: Status | null }) {
-  const p = programOf(t)
-  return <span className={`dot ${status === 'working' ? 'pulse' : ''}`} style={{ background: p.agent ? p.color : 'var(--line2)' }} />
-}
+const Dot = ({ t, status }: { t: HcTerminal | undefined; status: Status | null }) => <Tag t={t} status={status} />
 
 export default function Sidebar({ st, sel, onSelect, onCreate, onPeek, width }: Props) {
   const now = useNow()
@@ -58,7 +56,6 @@ export default function Sidebar({ st, sel, onSelect, onCreate, onPeek, width }: 
     return (
       <div key={tab.id}>
         <div className={`row ${on ? 'on' : ''}`} onClick={() => onSelect(space.id, tab.id)}
-          style={on ? { borderLeftColor: programOf(lead).agent ? programOf(lead).color : 'var(--mute)' } : undefined}
           title={`${lead?.address ?? ''} · ${lead?.foreground?.cwd ?? lead?.cwd ?? ''}`}>
           <Dot t={lead} status={status} />
           <span className="rname">{tabTitle(tab, index, st)}</span>
@@ -68,8 +65,7 @@ export default function Sidebar({ st, sel, onSelect, onCreate, onPeek, width }: 
         </div>
         {kids.map(({ t, depth }) => (
           <div key={t.address} className="row sub" style={{ paddingLeft: 18 + depth * 14 }}
-            onClick={() => onPeek(space.id, tab.id, t.address)} title={`${t.address} — подсмотреть`}>
-            <span className="tree">└</span>
+            onClick={() => onPeek(space.id, tab.id, t.address)} title={`${t.address} — peek`}>
             <Dot t={t} status={statusOf(t)} />
             <span className="rname">{t.name || programOf(t).label}</span>
             <Badge status={statusOf(t)} at={t.status_ms} now={now} />
@@ -88,10 +84,10 @@ export default function Sidebar({ st, sel, onSelect, onCreate, onPeek, width }: 
             <span className={`sdot ${status ?? ''}`} />
             <span className="sname" title={space.id}>{space.name}</span>
             {!space.loose && (
-              <button className="sadd" title="Новая вкладка здесь" onClick={() => setMenu(menu === space.id ? null : space.id)}>+</button>
+              <button className="sadd" title="New tab here" onClick={() => setMenu(menu === space.id ? null : space.id)}>+</button>
             )}
             {menu === space.id && (
-              <NewMenu title="Новая вкладка" onClose={() => setMenu(null)} onPick={(k) => onCreate(k, space.id)} />
+              <NewMenu title="New tab" onClose={() => setMenu(null)} onPick={(k) => onCreate(k, space.id)} />
             )}
           </div>
           {space.tabs.map((tab, i) => tabRow(space, tab, i))}
@@ -126,21 +122,21 @@ export default function Sidebar({ st, sel, onSelect, onCreate, onPeek, width }: 
   return (
     <aside className="side" style={{ width }}>
       <div className="sviews">
-        <button className={view === 'projects' ? 'on' : ''} onClick={() => pickView('projects')}>ПРОЕКТЫ</button>
-        <button className={view === 'sessions' ? 'on' : ''} onClick={() => pickView('sessions')}>СЕССИИ</button>
+        <button className={view === 'projects' ? 'on' : ''} onClick={() => pickView('projects')}>PROJECTS</button>
+        <button className={view === 'sessions' ? 'on' : ''} onClick={() => pickView('sessions')}>SESSIONS</button>
       </div>
-      <div className="machine"><span>ЭТОТ КОМПЬЮТЕР</span><i /></div>
+      <div className="machine"><span>THIS COMPUTER</span><i /></div>
       <div className="slist">
-        {!st.connected && <div className="sempty">{st.error ? `hc: ${st.error}` : 'подключаюсь к hc…'}</div>}
-        {st.connected && empty && <div className="sempty">Пока ни одного терминала</div>}
+        {!st.connected && <div className="sempty">{st.error ? `hc: ${st.error}` : 'connecting to hc…'}</div>}
+        {st.connected && empty && <div className="sempty">No terminals yet</div>}
         {view === 'projects' ? projects() : sessions()}
         {st.connected && view === 'sessions' && !Object.values(st.terminals).some((t) => t.status && t.state === 'live') && (
-          <div className="sempty">Агентов нет</div>
+          <div className="sempty">No agents</div>
         )}
       </div>
       <div className="sfoot">
-        <button className="snew" onClick={() => setMenu(menu === 'new' ? null : 'new')}>+ новое пространство</button>
-        {menu === 'new' && <NewMenu title="Новое пространство" onClose={() => setMenu(null)} onPick={(k) => onCreate(k)} />}
+        <button className="snew" onClick={() => setMenu(menu === 'new' ? null : 'new')}>+ New space</button>
+        {menu === 'new' && <NewMenu title="New space" onClose={() => setMenu(null)} onPick={(k) => onCreate(k)} />}
       </div>
     </aside>
   )

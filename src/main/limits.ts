@@ -9,11 +9,11 @@ export interface ProviderLimits { id: 'claude' | 'codex'; name: string; at: numb
 
 const HOME = homedir()
 
-/** "5Ч", "7Д", "30Д" from a window's length. */
+/** "5H", "7D", "30D" from a window's length. */
 function labelFor(minutes: number): string {
-  if (minutes % 1440 === 0) return `${minutes / 1440}Д`
-  if (minutes % 60 === 0) return `${minutes / 60}Ч`
-  return `${minutes}М`
+  if (minutes % 1440 === 0) return `${minutes / 1440}D`
+  if (minutes % 60 === 0) return `${minutes / 60}H`
+  return `${minutes}M`
 }
 
 function win(label: string, used: number | undefined, resetsAt: number | undefined, now: number): LimitWindow | null {
@@ -28,8 +28,8 @@ async function claude(now: number): Promise<ProviderLimits | null> {
   const j = JSON.parse(await readFile(join(HOME, '.cache/herdr-limits/claude.json'), 'utf8'))
   const rl = j.rate_limits ?? {}
   const windows = [
-    win('5Ч', rl.five_hour?.used_percentage, rl.five_hour?.resets_at, now),
-    win('7Д', rl.seven_day?.used_percentage, rl.seven_day?.resets_at, now)
+    win('5H', rl.five_hour?.used_percentage, rl.five_hour?.resets_at, now),
+    win('7D', rl.seven_day?.used_percentage, rl.seven_day?.resets_at, now)
   ].filter((w): w is LimitWindow => !!w)
   return windows.length ? { id: 'claude', name: 'CLAUDE', at: j.at ?? 0, windows } : null
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { NewKind } from '../shared/types'
 
 const ITEMS: { kind: NewKind; label: string; color: string }[] = [
-  { kind: 'shell', label: 'Терминал', color: 'var(--mute)' },
+  { kind: 'shell', label: 'Terminal', color: 'var(--mute)' },
   { kind: 'claude', label: 'Claude Code', color: 'var(--claude)' },
   { kind: 'codex', label: 'Codex', color: 'var(--codex)' },
   { kind: 'pi', label: 'pi', color: 'var(--pi)' }

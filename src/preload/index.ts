@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron'
-import type { BrowserState, Changes, ProviderLimits, FileEntry, HcState, NewKind, RepoStatus, TextFile } from '../shared/types'
+import type { BrowserState, Changes, PiStats, ProviderLimits, FileEntry, HcState, NewKind, RepoStatus, TextFile } from '../shared/types'
 
 // Narrow API surface for the renderer; grows with each step.
 const api = {
@@ -42,6 +42,7 @@ const api = {
     navigate: (id: number, action: string): Promise<void> => ipcRenderer.invoke('tabs:navigate', id, action),
     bounds: (b: { x: number; y: number; width: number; height: number } | null): void => ipcRenderer.send('tabs:bounds', b),
     focusPage: (): Promise<void> => ipcRenderer.invoke('tabs:focus-page'),
+    snapshot: (): Promise<string | null> => ipcRenderer.invoke('tabs:snapshot'),
     /** Open a URL in a new tab of the shared browser and show the panel. */
     open: (url: string): Promise<void> => ipcRenderer.invoke('browser:open', url)
   },
@@ -60,6 +61,9 @@ const api = {
       ipcRenderer.on('files:changed', h)
       return () => ipcRenderer.off('files:changed', h)
     }
+  },
+  pi: {
+    stats: (terminals: { address: string; cwd: string; created_ms: number }[]): Promise<PiStats[]> => ipcRenderer.invoke('pi:stats', terminals)
   },
   limits: {
     get: (): Promise<ProviderLimits[]> => ipcRenderer.invoke('limits:get'),

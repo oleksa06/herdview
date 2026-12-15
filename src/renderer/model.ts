@@ -2,24 +2,25 @@ import type { HcState, HcTerminal, Space, Tab } from '../shared/types'
 
 export type Status = 'blocked' | 'done' | 'working' | 'idle'
 export const RANK: Record<Status, number> = { blocked: 4, done: 3, working: 2, idle: 1 }
-export const STATUS_WORD: Record<Status, string> = { blocked: 'нужен ты', done: 'готово', working: 'работает', idle: '' }
+export const STATUS_WORD: Record<Status, string> = { blocked: 'needs you', done: 'done', working: 'working', idle: '' }
 
-export interface Program { key: string; label: string; color: string; agent: boolean }
+export interface Program { key: string; label: string; color: string; agent: boolean; tag: string }
 
 const PROGRAMS: Record<string, Omit<Program, 'key'>> = {
-  'claude-code': { label: 'Claude Code', color: 'var(--claude)', agent: true },
-  claude: { label: 'Claude Code', color: 'var(--claude)', agent: true },
-  pi: { label: 'pi', color: 'var(--pi)', agent: true },
-  codex: { label: 'Codex', color: 'var(--codex)', agent: true },
-  opencode: { label: 'OpenCode', color: '#B9A6FF', agent: true }
+  'claude-code': { label: 'Claude Code', color: 'var(--claude)', agent: true, tag: 'C' },
+  claude: { label: 'Claude Code', color: 'var(--claude)', agent: true, tag: 'C' },
+  pi: { label: 'pi', color: 'var(--pi)', agent: true, tag: 'π' },
+  codex: { label: 'Codex', color: 'var(--codex)', agent: true, tag: 'X' },
+  opencode: { label: 'OpenCode', color: '#B9A6FF', agent: true, tag: 'O' }
 }
+const SHELLS = new Set(['fish', 'bash', 'zsh', 'sh', 'nu', 'dash', 'shell'])
 
 /** What runs in it: the agent that reports a status, else the foreground program. */
 export function programOf(t: HcTerminal | undefined): Program {
   const key = t?.status?.app || t?.foreground?.name || t?.argv?.[0]?.split('/').pop() || 'shell'
   const known = PROGRAMS[key]
   if (known) return { key, ...known }
-  return { key, label: key, color: 'var(--dim)', agent: !!t?.status }
+  return { key, label: key, color: 'var(--mute)', agent: !!t?.status, tag: SHELLS.has(key) ? '$' : key[0]?.toUpperCase() ?? '?' }
 }
 
 /** Herdr's words: blocked > done (finished while not looked at) > working > idle. */
@@ -79,10 +80,10 @@ export function spaceStatus(space: Space, st: HcState): Status | null {
 export function since(ms: number | null | undefined, now: number): string {
   if (!ms) return ''
   const m = Math.floor((now - ms) / 60000)
-  if (m < 1) return '<1м'
-  if (m < 60) return `${m}м`
+  if (m < 1) return '<1m'
+  if (m < 60) return `${m}m`
   const h = Math.floor(m / 60)
-  return h < 24 ? `${h}ч` : `${Math.floor(h / 24)}д`
+  return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`
 }
 
 export function agentCount(st: HcState): number {
@@ -98,7 +99,7 @@ export function tabAgent(agent: { terminal: string | null; at: number } | null, 
   const working = statusOf(t) === 'working'
   if (!(age < 20_000 || (working && age < 180_000))) return null
   const p = t ? programOf(t) : null
-  return { label: p?.agent ? p.label : 'Агент', color: p?.agent ? p.color : 'var(--claude)', terminal: agent.terminal }
+  return { label: p?.agent ? p.label : 'An agent', color: p?.agent ? p.color : 'var(--claude)', terminal: agent.terminal }
 }
 
 /** Where a terminal lives: its own tab, or the tab of the agent that started it. */

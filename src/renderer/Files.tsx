@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import hljs from 'highlight.js/lib/common'
 import type { FileEntry, FileMark, RepoStatus, TextFile } from '../shared/types'
 
-const MARK_TITLE: Record<FileMark, string> = { A: 'новый', M: 'изменён', D: 'удалён', U: 'конфликт' }
+const MARK_TITLE: Record<FileMark, string> = { A: 'added', M: 'modified', D: 'deleted', U: 'conflict' }
 const join = (a: string, b: string) => (a.endsWith('/') ? a + b : `${a}/${b}`)
 const LANG: Record<string, string> = {
   ts: 'typescript', tsx: 'typescript', mts: 'typescript', cts: 'typescript', js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript',
@@ -126,33 +126,33 @@ export default function Files({ cwd, home, width }: { cwd: string | null; home: 
     } catch { return null }
   }, [preview, ext])
 
-  if (!root) return <section className="files" style={{ width }}><div className="fempty">Нет активного терминала</div></section>
+  if (!root) return <section className="files" style={{ width }}><div className="fempty">No active terminal</div></section>
 
   return (
     <section className="files" style={{ width }}>
       <div className="fhead">
         <span className="fpath" title={root}><bdi>{short(root)}</bdi></span>
         {status.branch && <span className="fbranch">⎇ {status.branch}</span>}
-        <button className="pbtn" title="Обновить" onClick={() => { load(root); for (const d of open) load(d); refreshStatus() }}>↻</button>
+        <button className="pbtn" title="Refresh" onClick={() => { load(root); for (const d of open) load(d); refreshStatus() }}>↻</button>
       </div>
       <div className={`ftree ${file ? 'half' : ''}`}>
         {error && <div className="fempty">{error}</div>}
         {rows}
-        {limited && <div className="fempty">Показаны не все файлы (больше 500 в папке)</div>}
+        {limited && <div className="fempty">Not all files shown (over 500 in a folder)</div>}
       </div>
       {file && (
         <div className="fpreview">
           <div className="fphead">
             <span className="fpname" title={file}>{file.startsWith(root + '/') ? file.slice(root.length + 1) : short(file)}</span>
-            <button className="pbtn" title="Копировать путь" onClick={() => navigator.clipboard.writeText(file)}>⧉</button>
-            <button className="pbtn" title="Закрыть" onClick={() => setFile(null)}>✕</button>
+            <button className="pbtn" title="Copy path" onClick={() => navigator.clipboard.writeText(file)}>⧉</button>
+            <button className="pbtn" title="Close" onClick={() => setFile(null)}>✕</button>
           </div>
           <div className="fcode">
             {preview?.error && <div className="fempty">{preview.error}</div>}
             {preview?.text != null && (html != null
               ? <pre className="hljs" dangerouslySetInnerHTML={{ __html: html }} />
               : <pre>{preview.text}</pre>)}
-            {preview?.truncated && <div className="fempty">… файл обрезан (больше 400 КБ)</div>}
+            {preview?.truncated && <div className="fempty">… truncated (over 400 KB)</div>}
           </div>
         </div>
       )}

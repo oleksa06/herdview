@@ -58,7 +58,7 @@ export default function Changes({ cwd, width }: { cwd: string | null; width: num
     setBusy(true); setNote(null)
     const r = await window.wb.git.commit(data.root!, message.trim())
     setBusy(false)
-    setNote({ ok: r.ok, text: r.ok ? r.output : `Коммит не прошёл: ${r.output}` })
+    setNote({ ok: r.ok, text: r.ok ? r.output : `Commit failed: ${r.output}` })
     if (r.ok) { setMessage(''); setOpen(null); setClosed(false) }
     refresh()
   }
@@ -92,20 +92,20 @@ export default function Changes({ cwd, width }: { cwd: string | null; width: num
         {data.files.length > 0 && (
           <span className="ctotal">{data.files.length} · <span className="cadd">+{total.add}</span> <span className="cdel">−{total.del}</span></span>
         )}
-        <button className="pbtn" title="Обновить" onClick={refresh}>{loading ? '…' : '↻'}</button>
+        <button className="pbtn" title="Refresh" onClick={refresh}>{loading ? '…' : '↻'}</button>
       </div>
       <div className={`ftree ${open ? 'half' : ''}`}>
-        {!cwd && <div className="fempty">Нет активного терминала</div>}
+        {!cwd && <div className="fempty">No active terminal</div>}
         {data.error && <div className="fempty">{data.error}</div>}
-        {cwd && !data.error && data.root && !data.files.length && <div className="fempty">Нет незакоммиченных изменений</div>}
+        {cwd && !data.error && data.root && !data.files.length && <div className="fempty">No uncommitted changes</div>}
         {data.files.map(row)}
-        {data.limited && <div className="fempty">Показаны первые 1000 файлов</div>}
+        {data.limited && <div className="fempty">Showing the first 1000 files</div>}
       </div>
       {open && file && (
         <div className="fpreview">
           <div className="fphead">
             <span className="fpname">{file.path}</span>
-            <button className="pbtn" title="Закрыть дифф" onClick={() => { setOpen(null); setClosed(true) }}>✕</button>
+            <button className="pbtn" title="Close diff" onClick={() => { setOpen(null); setClosed(true) }}>✕</button>
           </div>
           <div className="fcode">
             <pre className="diff">{lines.map((l, i) => <div key={i} className={lineClass(l)}>{l || ' '}</div>)}</pre>
@@ -116,11 +116,11 @@ export default function Changes({ cwd, width }: { cwd: string | null; width: num
         <div className="cfoot">
           {note && <div className={`cnote ${note.ok ? 'ok' : 'err'}`}>{note.text}</div>}
           <div className="cbox">
-            <input className="url" placeholder="Сообщение коммита" value={message} spellCheck={false}
+            <input className="url" placeholder="Commit message" value={message} spellCheck={false}
               onChange={(e) => setMessage(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') commit() }} />
             <button className="cbtn" disabled={!canCommit} onClick={commit}
-              title="git add -A и git commit — всё, что в списке">{busy ? '…' : 'Commit'}</button>
+              title="git add -A and git commit: everything listed">{busy ? '…' : 'Commit'}</button>
           </div>
         </div>
       )}
