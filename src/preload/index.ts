@@ -22,7 +22,11 @@ const api = {
     create: (kind: NewKind, space?: string): Promise<string> => ipcRenderer.invoke('hc:create', kind, space),
     seen: (addr: string): Promise<void> => ipcRenderer.invoke('hc:seen', addr),
     kill: (addr: string): Promise<void> => ipcRenderer.invoke('hc:kill', addr),
-    split: (addr: string): Promise<string> => ipcRenderer.invoke('hc:split', addr)
+    split: (addr: string): Promise<string> => ipcRenderer.invoke('hc:split', addr),
+    pin: (addr: string, pinned: boolean): Promise<void> => ipcRenderer.invoke('hc:pin', addr, pinned)
+  },
+  win: {
+    focus: (): void => ipcRenderer.send('win:focus')
   },
   browser: {
     state: (): Promise<BrowserState> => ipcRenderer.invoke('tabs:state'),

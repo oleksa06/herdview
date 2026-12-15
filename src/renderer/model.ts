@@ -29,7 +29,7 @@ export function statusOf(t: HcTerminal | undefined): Status | null {
   const s = t.status.state
   if (s === 'blocked' || s === 'error') return 'blocked'
   if (s === 'working') return 'working'
-  if (s === 'done') return 'done'
+  // "done" (from the core or by turn count) is news only until someone looked: herdr.seen = turn.
   const seen = Number(t.labels?.['herdr.seen'] ?? 0)
   return t.turn > seen ? 'done' : 'idle'
 }

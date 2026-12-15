@@ -8,11 +8,12 @@ import Files from './Files'
 import Changes from './Changes'
 import StatusBar from './StatusBar'
 import Palette, { type Command } from './Palette'
-import { leadOf, placeOf, programOf, tabStatus, tabTitle } from './model'
+import { leadOf, placeOf, programOf, statusOf, tabStatus, tabTitle, type Status } from './model'
 import { useHc } from './useHc'
 import { prune, setResizing } from './termPool'
 import Settings from './Settings'
-import { setPrefs, usePrefs } from './prefs'
+import { getPrefs, setPrefs, usePrefs } from './prefs'
+import { chime, type Toast } from './notify'
 
 export const RECOMMENDED_SCALE = 1.15
 
@@ -68,6 +69,9 @@ export default function App() {
     sidebar: 260, browser: Math.round(window.innerWidth * 0.42), files: 380, changes: 380, ...setting<Partial<Widths>>('widths', {})
   }))
   const [sidebarHidden, setSidebarHidden] = useState(() => setting('sidebarHidden', false))
+  // Folded to a rail of tags (Ctrl+Shift+B, as in Herdr); "Hide sidebar" removes it.
+  const [rail, setRail] = useState(() => setting('sidebarRail', false))
+  useEffect(() => void window.wb.settings.set('sidebarRail', rail), [rail])
   useEffect(() => void window.wb.settings.set('sidebarHidden', sidebarHidden), [sidebarHidden])
   const [dragging, setDragging] = useState(false)
   const dragStart = useRef<Widths>(widths)
@@ -147,6 +151,62 @@ export default function App() {
     else if (sel.space) setSel({ space: null, tab: null })
   }, [st])
 
+  // ---- notifications: an agent is done (while you weren't looking) or needs you ----
+  const [toasts, setToasts] = useState<Toast[]>([])
+  const lastStatus = useRef<Map<string, Status | null> | null>(null)
+  const dismiss = (id: number) => setToasts((t) => t.filter((x) => x.id !== id))
+  const notifyRef = useRef<(addr: string, kind: 'done' | 'blocked') => void>(() => {})
+  notifyRef.current = (addr, kind) => {
+    const p = getPrefs()
+    if (kind === 'done' ? !p.notifyDone : !p.notifyBlocked) return
+    const t = st.terminals[addr]
+    const place = placeOf(addr, st)
+    const space = place && st.spaces.find((s) => s.id === place.space)
+    const tabIdx = space?.tabs.findIndex((x) => x.id === place!.tab) ?? -1
+    const tab = space && tabIdx >= 0 ? space.tabs[tabIdx] : null
+    const focused = document.hasFocus()
+    const looking = focused && (peek === addr || (!!tab && tab.id === sel.tab && tab.terminals.includes(addr)))
+    if (kind === 'done' && looking) return
+    if (p.notifySound) chime(kind, p.notifyVolume)
+    if (looking) return
+    const prog = programOf(t)
+    const title = `${prog.label}${tab ? ' · ' + tabTitle(tab, tabIdx, st) : ''}`
+    const body = `${kind === 'done' ? 'Finished' : 'Needs you'}${space ? ' — ' + space.name : ''}`
+    const id = Date.now() + Math.random()
+    setToasts((list) => [...list.filter((x) => x.addr !== addr).slice(-3), { id, addr, kind, title, body, color: prog.color }])
+    setTimeout(() => dismiss(id), kind === 'blocked' ? 20000 : 9000)
+    if (!focused && p.notifyDesktop && 'Notification' in window) {
+      const n = new Notification(title, { body, silent: true, tag: addr })
+      n.onclick = () => { window.wb.win.focus(); showTerminal(addr); dismiss(id) }
+    }
+  }
+  useEffect(() => {
+    if (!st.connected) return
+    const now = new Map<string, Status | null>()
+    for (const t of Object.values(st.terminals)) if (t.state === 'live') now.set(t.address, statusOf(t))
+    const before = lastStatus.current
+    lastStatus.current = now
+    if (!before) return // the first picture is not news
+    for (const [addr, s] of now) {
+      const was = before.get(addr)
+      if (s === was) continue
+      if (s === 'blocked') notifyRef.current(addr, 'blocked')
+      else if (s === 'done' && was === 'working') notifyRef.current(addr, 'done')
+    }
+  }, [st])
+  const toastView = toasts.length > 0 && (
+    <div className="toasts">
+      {toasts.map((x) => (
+        <div key={x.id} className={`toast ${x.kind}`} style={{ ['--agent' as string]: x.color }}
+          onClick={() => { showTerminal(x.addr); dismiss(x.id) }}>
+          <span className="toast-dot" />
+          <div className="toast-text"><b>{x.title}</b><span>{x.body}</span></div>
+          <button className="pbtn" title="Dismiss" onClick={(e) => { e.stopPropagation(); dismiss(x.id) }}>✕</button>
+        </div>
+      ))}
+    </div>
+  )
+
   // ---- commands: keys (here and from inside pages) and the palette run these ----
   const space = st.spaces.find((s) => s.id === sel.space)
   const realSpace = space && !space.loose ? space.id : undefined
@@ -164,7 +224,7 @@ export default function App() {
       case 'pane.split': tabCmd('pane.split'); break
       case 'pane.close': tabCmd('pane.close'); break
       case 'pane.go': tabCmd('pane.go', arg); break
-      case 'layout.toggle': setSidebarHidden((h) => !h); break
+      case 'layout.toggle': if (sidebarHidden) { setSidebarHidden(false); setRail(false) } else setRail((r) => !r); break
       case 'panel.toggle': toggle(arg as Panel); break
       case 'tab.next': case 'tab.prev': {
         if (!space?.tabs.length) break
@@ -234,7 +294,8 @@ export default function App() {
       ...(['browser', 'files', 'changes'] as Panel[]).map((p) => ({
         id: 'panel.' + p, label: `${panel === p ? 'Hide' : 'Show'} ${PANEL_NAME[p]}`, hint: k('panel.toggle:' + p), run: () => toggle(p)
       })),
-      { id: 'sidebar', label: sidebarHidden ? 'Show sidebar' : 'Hide sidebar', hint: k('layout.toggle:sidebar'), run: () => setSidebarHidden((h) => !h) },
+      { id: 'sidebar', label: sidebarHidden ? 'Show sidebar' : 'Hide sidebar', run: () => setSidebarHidden((h) => !h) },
+      { id: 'sidebar.rail', label: rail ? 'Expand sidebar' : 'Fold sidebar to a rail', hint: k('layout.toggle:sidebar'), run: () => { setSidebarHidden(false); setRail((r) => !r) } },
       { id: 'view.projects', label: 'Sidebar: projects', run: () => window.dispatchEvent(new CustomEvent('wb:sidebar', { detail: 'projects' })) },
       { id: 'view.sessions', label: 'Sidebar: sessions', run: () => window.dispatchEvent(new CustomEvent('wb:sidebar', { detail: 'sessions' })) },
       { id: 'browser.new', label: 'Browser: new tab', run: () => { setPanel('browser'); window.wb.browser.create().then(() => setAddressFocus((n) => n + 1)) } },
@@ -255,7 +316,7 @@ export default function App() {
       })
     })
     return list
-  }, [st, sel, panel, sidebarHidden, realSpace])
+  }, [st, sel, panel, sidebarHidden, rail, realSpace])
 
   const right = panel ? widths[panel] : 0
   return (
@@ -273,12 +334,14 @@ export default function App() {
       <div ref={cols} className={`cols ${dragging ? 'dragging' : ''}`}
         style={{ ['--w-side' as string]: widths.sidebar + 'px', ['--w-right' as string]: right + 'px' }}>
         {!sidebarHidden && <>
-          <Sidebar st={st} sel={sel} onSelect={select} onCreate={create} width="var(--w-side)"
+          <Sidebar st={st} sel={sel} onSelect={select} onCreate={create} width="var(--w-side)" rail={rail} onRail={setRail}
             onPeek={(space, tab, addr) => { select(space, tab); setPeek(addr) }} />
-          <Resizer onStart={startDrag} onEnd={endDrag}
-            onDrag={(dx) => dragTo('sidebar', clamp(dragStart.current.sidebar + dx, 160, 520))} />
+          {!rail && <Resizer onStart={startDrag} onEnd={endDrag}
+            onDrag={(dx) => dragTo('sidebar', clamp(dragStart.current.sidebar + dx, 160, 520))} />}
         </>}
-        <Terminal st={st} sel={sel} onSelect={select} onCreate={create} peek={peek} onPeekClose={() => setPeek(null)} onActive={setActive} />
+        <Terminal st={st} sel={sel} onSelect={select} onCreate={create} peek={peek} onPeekClose={() => setPeek(null)} onActive={setActive}>
+          {toastView}
+        </Terminal>
         {panel && <Resizer onStart={startDrag} onEnd={endDrag}
           onDrag={(dx) => dragTo(panel, clamp(dragStart.current[panel] - dx, 260, window.innerWidth / zoom - 420))} />}
         {panel === 'files' && <Files cwd={activeCwd} home={st.home} width="var(--w-right)" />}

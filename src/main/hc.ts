@@ -285,6 +285,11 @@ export class HcClient extends EventEmitter {
     await this.rpc?.call('terminal.kill', { terminal: addr })
   }
 
+  /** Pin an agent to the top of the lists: Herdr's own label, so every Herdr client agrees. */
+  async pin(addr: string, pinned: boolean): Promise<void> {
+    await this.rpc?.call('terminal.label', { terminal: addr, labels: { 'herdr.pinned': pinned ? '1' : '' } })
+  }
+
   /** The user looked at it: a finished turn stops counting as news (shared with Herdr). */
   async seen(addr: string): Promise<void> {
     const t = this.terminals.get(addr)

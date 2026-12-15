@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Prefs } from '../shared/types'
 import { setPrefs, usePrefs } from './prefs'
+import { chime } from './notify'
 
 const RECOMMENDED_SCALE = 1.15
 
@@ -122,6 +123,26 @@ export default function Settings({ onClose }: { onClose: () => void }) {
             <Row label="Search engine" hint="for text typed in the address bar">
               <Choice value={p.searchEngine} onChange={(v) => set({ searchEngine: v })}
                 options={[['google', 'Google'], ['duckduckgo', 'DuckDuckGo'], ['kagi', 'Kagi'], ['startpage', 'Startpage'], ['bing', 'Bing']]} />
+            </Row>
+          </section>
+
+          <section>
+            <h3>Notifications</h3>
+            <Row label="When an agent finishes" hint="while you aren't looking at it">
+              <Toggle value={p.notifyDone} onChange={(v) => set({ notifyDone: v })} />
+            </Row>
+            <Row label="When an agent needs you" hint="a question, a permission, an error">
+              <Toggle value={p.notifyBlocked} onChange={(v) => set({ notifyBlocked: v })} />
+            </Row>
+            <Row label="Sound">
+              <Toggle value={p.notifySound} onChange={(v) => set({ notifySound: v })} />
+              <Slider value={p.notifyVolume} min={0} max={1} step={0.05}
+                onChange={(v) => set({ notifyVolume: v })} format={(v) => `${Math.round(v * 100)}%`} />
+              <button className="set-reset" onClick={() => chime('done', p.notifyVolume)}>▶ done</button>
+              <button className="set-reset" onClick={() => chime('blocked', p.notifyVolume)}>▶ needs you</button>
+            </Row>
+            <Row label="Desktop notifications" hint="when workbench isn't the focused window">
+              <Toggle value={p.notifyDesktop} onChange={(v) => set({ notifyDesktop: v })} />
             </Row>
           </section>
 

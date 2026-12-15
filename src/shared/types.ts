@@ -92,4 +92,10 @@ export interface Prefs {
   searchEngine: 'google' | 'duckduckgo' | 'bing' | 'kagi' | 'startpage'
   agentBanner: boolean
   confirmCloseAgents: boolean
+  /** When an agent is done or needs you: a sound, a toast here, a desktop notification. */
+  notifyDone: boolean
+  notifyBlocked: boolean
+  notifySound: boolean
+  notifyVolume: number
+  notifyDesktop: boolean
 }

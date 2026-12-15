@@ -35,7 +35,12 @@ function systemDefaults(): Prefs {
     shell,
     searchEngine: 'google',
     agentBanner: true,
-    confirmCloseAgents: true
+    confirmCloseAgents: true,
+    notifyDone: true,
+    notifyBlocked: true,
+    notifySound: true,
+    notifyVolume: 0.7,
+    notifyDesktop: true
   }
 }
 

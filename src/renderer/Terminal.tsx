@@ -18,6 +18,8 @@ interface Props {
   onPeekClose: () => void
   /** The terminal that has the keyboard (Files and Changes follow its folder). */
   onActive: (addr: string | null) => void
+  /** Drawn over the terminals (toasts): the browser page beside can't be drawn over. */
+  children?: React.ReactNode
 }
 
 /** Closing a tab ends its terminals (their helpers end with them); Herdr then drops the tab. */
@@ -31,7 +33,7 @@ function closeTab(tab: Tab, st: HcState): void {
 }
 
 /** The tab bar of the shown space and, below it, the selected tab's terminals (xterm: step 3). */
-export default function Terminal({ st, sel, onSelect, onCreate, peek, onPeekClose, onActive }: Props) {
+export default function Terminal({ st, sel, onSelect, onCreate, peek, onPeekClose, onActive, children }: Props) {
   const [menu, setMenu] = useState(false)
   const space = st.spaces.find((s) => s.id === sel.space)
   const tab = space?.tabs.find((t) => t.id === sel.tab)
@@ -134,6 +136,7 @@ export default function Terminal({ st, sel, onSelect, onCreate, peek, onPeekClos
       ) : (
         <div className="tplaceholder">Pick a tab on the left or open a new one</div>
       )}
+      {children}
     </main>
   )
 }

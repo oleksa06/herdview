@@ -17,4 +17,7 @@ export function registerHc(hc: HcClient): void {
     return hc.split(addr)
   })
   ipcMain.handle('hc:kill', (_e, addr: string) => hc.kill(addr))
+  ipcMain.handle('hc:pin', (_e, addr: string, pinned: boolean) => hc.pin(addr, pinned))
+  // A desktop notification was clicked: bring the window forward.
+  ipcMain.on('win:focus', (e) => { const w = BrowserWindow.fromWebContents(e.sender); if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus() } })
 }
