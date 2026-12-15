@@ -2,6 +2,9 @@
 
 <!-- Claude Code reads this as CLAUDE.md; Codex and pi read AGENTS.md. Same text. -->
 
+**Applies only inside workbench.** Before using the browser, run `wb active`; if it fails
+("workbench is not running"), you are not in workbench: ignore everything below.
+
 You run in a terminal of **workbench**: the user sees your terminal and, beside it, a real
 browser (Chromium). You and the user use the **same** browser at the same time. The user may
 click in it whenever they like; nothing is locked. Don't fight them for a page.
@@ -18,7 +21,7 @@ click in it whenever they like; nothing is locked. Don't fight them for a page.
 
 ## What the user is looking at
 
-`/home/sause/webherdr/bin/wb active` prints the URL, title and CDP target id of the tab shown
+`wb active` prints the URL, title and CDP target id of the tab shown
 in the user's panel; `wb tabs` lists all tabs (`*` = shown). "This page", "here", "the open
 tab" mean that tab. Prefer a **new tab** for your own browsing unless asked to use the user's.
 
