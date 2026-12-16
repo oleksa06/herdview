@@ -2,7 +2,7 @@
 
 <!-- Claude Code reads this as CLAUDE.md; Codex and pi read AGENTS.md. Same text. -->
 
-**Applies only inside Herdview.** Before using the browser, run `wb active`; if it fails
+**Applies only inside Herdview.** Before using the browser, run `hv active`; if it fails
 ("Herdview is not running"), you are not in Herdview: ignore everything below.
 
 You run in a terminal of **Herdview**: the user sees your terminal and, beside it, a real
@@ -22,8 +22,8 @@ click in it whenever they like; nothing is locked. Don't fight them for a page.
 
 ## What the user is looking at
 
-`wb active` prints the URL, title and CDP target id of the tab shown
-in the user's panel; `wb tabs` lists all tabs (`*` = shown). "This page", "here", "the open
+`hv active` prints the URL, title and CDP target id of the tab shown
+in the user's panel; `hv tabs` lists all tabs (`*` = shown). "This page", "here", "the open
 tab" mean that tab. Prefer a **new tab** for your own browsing unless asked to use the user's.
 
 ## Other agents

@@ -1,26 +1,26 @@
 #!/usr/bin/env node
-// wb — what the user sees in Herdview's browser, for agents.
-//   wb active [--json]   the tab shown in the panel: URL, title, CDP target id
-//   wb tabs   [--json]   all tabs (* = the one shown)
+// hv — what the user sees in Herdview's browser, for agents.
+//   hv active [--json]   the tab shown in the panel: URL, title, CDP target id
+//   hv tabs   [--json]   all tabs (* = the one shown)
 // Talks to 127.0.0.1:${WB_API_PORT:-9223}; the browser itself is CDP on 127.0.0.1:9222.
 const [cmd = 'active', ...rest] = process.argv.slice(2)
 const json = rest.includes('--json')
 const port = process.env.WB_API_PORT || 9223
-const usage = 'usage: wb active|tabs [--json]'
+const usage = 'usage: hv active|tabs [--json]'
 
 async function get(path) {
   try {
     const r = await fetch(`http://127.0.0.1:${port}${path}`)
     return await r.json()
   } catch {
-    console.error('wb: Herdview is not running (no API on 127.0.0.1:' + port + ')')
+    console.error('hv: Herdview is not running (no API on 127.0.0.1:' + port + ')')
     process.exit(2)
   }
 }
 
 if (cmd === 'active') {
   const t = await get('/active')
-  if (t.error) { console.error('wb: ' + t.error); process.exit(1) }
+  if (t.error) { console.error('hv: ' + t.error); process.exit(1) }
   if (json) console.log(JSON.stringify(t, null, 2))
   else console.log(`${t.url}\n${t.title}\ntarget ${t.targetId}${t.panel ? '' : '\n(panel hidden: the user is not looking at the browser now)'}`)
 } else if (cmd === 'tabs') {
