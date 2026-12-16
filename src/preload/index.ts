@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron'
-import type { BrowserState, Changes, PiStats, Prefs, ProviderLimits, FileEntry, HcState, NewKind, RepoStatus, TextFile } from '../shared/types'
+import type { AgentChoice, BrowserState, Changes, PiStats, Prefs, ProviderLimits, FileEntry, HcState, NewKind, RepoStatus, TextFile } from '../shared/types'
 
 // Narrow API surface for the renderer; grows with each step.
 const api = {
@@ -23,7 +23,9 @@ const api = {
     seen: (addr: string): Promise<void> => ipcRenderer.invoke('hc:seen', addr),
     kill: (addr: string): Promise<void> => ipcRenderer.invoke('hc:kill', addr),
     split: (addr: string): Promise<string> => ipcRenderer.invoke('hc:split', addr),
-    pin: (addr: string, pinned: boolean): Promise<void> => ipcRenderer.invoke('hc:pin', addr, pinned)
+    pin: (addr: string, pinned: boolean): Promise<void> => ipcRenderer.invoke('hc:pin', addr, pinned),
+    /** What the "+" menu offers: installed agents, hc templates, the user's own commands. */
+    agents: (): Promise<AgentChoice[]> => ipcRenderer.invoke('agents:list')
   },
   win: {
     focus: (): void => ipcRenderer.send('win:focus')

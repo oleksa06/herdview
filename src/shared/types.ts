@@ -50,7 +50,11 @@ export interface HcState {
   terminals: Record<string, HcTerminal>
 }
 
-export type NewKind = 'shell' | 'claude' | 'codex' | 'pi'
+/** What to start in a new tab: 'shell', a known agent's key, 'template:<name>' or 'custom:<n>'. */
+export type NewKind = string
+
+/** An entry of the "+" menu. */
+export interface AgentChoice { key: string; label: string; kind: 'agent' | 'template' | 'custom'; hint?: string }
 
 /** The browser panel's tabs, from the main process. */
 export interface BrowserTab {
@@ -99,4 +103,6 @@ export interface Prefs {
   notifySound: boolean
   notifyVolume: number
   notifyDesktop: boolean
+  /** Extra entries for the "+" menu: a name and a shell command (e.g. an agent not in the list). */
+  customAgents: { label: string; command: string }[]
 }

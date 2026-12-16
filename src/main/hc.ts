@@ -1,32 +1,17 @@
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { homedir, userInfo } from 'node:os'
-import { getSetting } from './settings'
+import { homedir } from 'node:os'
 import { basename } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { RpcConn } from './rpc'
 import type { HcState, HcTerminal, LayoutNode, NewKind, Space, Tab } from '../shared/types'
+import { argvFor, userShell } from './agents'
 
 /** Herdr's layout document in the core: spaces → tabs → split tree of terminal blocks. */
 interface DocNode { type?: string; content?: { terminal?: string }; children?: DocNode[]; size?: { weight?: number } }
 interface DocSpace { id: string; name: string; folder?: string; machine?: string | null; tabs: { id: string; name: string; root: DocNode }[] }
 
 const HOME = homedir()
-
-/**
- * The shell for new terminals: the one chosen in Settings, else the user's login shell
- * (/etc/passwd). Not $SHELL or hc's own default: those are whatever started the app or the core.
- */
-export function userShell(): string {
-  const chosen = (getSetting('prefs') as { shell?: string } | null)?.shell
-  if (chosen) return chosen
-  try { return userInfo().shell || process.env.SHELL || '/bin/sh' } catch { return process.env.SHELL || '/bin/sh' }
-}
-const AGENT_CMD: Record<Exclude<NewKind, 'shell'>, string[]> = {
-  claude: ['claude'],
-  codex: ['codex', '--no-daemon'],
-  pi: ['pi']
-}
 
 /** Herdr's split tree with only live terminals left; a split of one becomes that one. */
 function prune(node: DocNode | undefined, keep: (a: string) => boolean): LayoutNode | null {
@@ -236,19 +221,14 @@ export class HcClient extends EventEmitter {
     }
   }
 
-  /** A new terminal: in a new tab of `space`, or in a new space. Herdr adopts it by its labels. */
+  /** A new terminal (a shell, an agent, a template): in a new tab of `space`, or a new space. Herdr adopts it by its labels. */
   async create(kind: NewKind, space?: string): Promise<string> {
     if (!this.rpc) throw new Error('hc is not connected')
     const st = this.state()
     const sp = space ? st.spaces.find((s) => s.id === space && !s.loose) : undefined
     const first = sp?.tabs[0]?.terminals[0]
     const cwd = first && this.terminals.get(first) ? this.cwdOf(this.terminals.get(first)!) : HOME
-    const shell = userShell()
-    // Agents run inside the shell, so closing the agent leaves a shell in the tab (as Herdr does).
-    const argv = kind === 'shell' ? [shell]
-      : basename(shell) === 'fish'
-        ? [shell, '-ic', 'command $argv[2..]; exec $argv[1] -i', shell, ...AGENT_CMD[kind]]
-        : [shell, '-ic', '"$@"; exec "$0" -i', shell, ...AGENT_CMD[kind]]
+    const argv = argvFor(kind)
     const r = await this.rpc.call<{ address: string }>('terminal.run', {
       argv,
       cwd,

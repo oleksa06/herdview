@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { NewKind } from '../shared/types'
+import type { AgentChoice, NewKind } from '../shared/types'
 import { GLOBAL_KEYS, keyLabel, keyName } from '../shared/keys'
 import Sidebar, { type Selection } from './Sidebar'
 import Terminal from './Terminal'
@@ -113,6 +113,9 @@ export default function App() {
   const activeCwd = activeT ? activeT.foreground?.cwd || activeT.cwd : null
   const [peek, setPeek] = useState<string | null>(null)
   const [palette, setPalette] = useState(false)
+  // Installed agents, hc templates and own commands, for the palette: looked up when it opens.
+  const [choices, setChoices] = useState<AgentChoice[]>([])
+  useEffect(() => { if (palette) window.wb.hc.agents().then(setChoices).catch(() => {}) }, [palette])
 
   const select = (space: string, tab: string) => {
     setPeek(null)
@@ -264,13 +267,9 @@ export default function App() {
     const k = (c: string) => keyLabel(c)
     const list: Command[] = [
       { id: 'tab.new', label: 'New tab: terminal', hint: k('tab.new'), run: () => create('shell', realSpace) },
-      { id: 'tab.claude', label: 'New tab: Claude Code', run: () => create('claude', realSpace) },
-      { id: 'tab.codex', label: 'New tab: Codex', run: () => create('codex', realSpace) },
-      { id: 'tab.pi', label: 'New tab: pi', run: () => create('pi', realSpace) },
+      ...choices.map((c) => ({ id: 'tab.' + c.key, label: `New tab: ${c.label}`, hint: c.hint, run: () => create(c.key, realSpace) })),
       { id: 'space.new', label: 'New space: terminal', hint: k('space.new'), run: () => create('shell') },
-      { id: 'space.claude', label: 'New space: Claude Code', run: () => create('claude') },
-      { id: 'space.codex', label: 'New space: Codex', run: () => create('codex') },
-      { id: 'space.pi', label: 'New space: pi', run: () => create('pi') },
+      ...choices.map((c) => ({ id: 'space.' + c.key, label: `New space: ${c.label}`, hint: c.hint, run: () => create(c.key) })),
       { id: 'pane.split', label: 'Split right', hint: k('pane.split:right'), run: () => run('pane.split') },
       { id: 'pane.close', label: 'Close terminal pane', hint: k('pane.close'), run: () => run('pane.close') },
       { id: 'tab.close', label: 'Close tab', hint: k('tab.close'), run: () => run('tab.close') },
@@ -299,7 +298,7 @@ export default function App() {
       })
     })
     return list
-  }, [st, sel, panel, sidebarHidden, rail, realSpace])
+  }, [st, sel, panel, sidebarHidden, rail, realSpace, choices])
 
   const right = panel ? widths[panel] : 0
   return (

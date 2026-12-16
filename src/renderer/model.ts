@@ -11,7 +11,32 @@ const PROGRAMS: Record<string, Omit<Program, 'key'>> = {
   claude: { label: 'Claude Code', color: 'var(--claude)', agent: true, tag: 'C' },
   pi: { label: 'pi', color: 'var(--pi)', agent: true, tag: 'π' },
   codex: { label: 'Codex', color: 'var(--codex)', agent: true, tag: 'X' },
-  opencode: { label: 'OpenCode', color: '#B9A6FF', agent: true, tag: 'O' }
+  opencode: { label: 'OpenCode', color: '#B9A6FF', agent: true, tag: 'O' },
+  gemini: { label: 'Gemini', color: '#8EA6F2', agent: true, tag: 'G' },
+  agy: { label: 'Antigravity', color: '#6FA8FF', agent: true, tag: 'A' },
+  'cursor-agent': { label: 'Cursor', color: '#E8E8E8', agent: true, tag: 'Cu' },
+  copilot: { label: 'Copilot', color: '#C9A2FF', agent: true, tag: 'Co' },
+  amp: { label: 'Amp', color: '#F2A65A', agent: true, tag: 'Am' },
+  qwen: { label: 'Qwen Code', color: '#8F7BFF', agent: true, tag: 'Q' },
+  aider: { label: 'Aider', color: '#7FCB8A', agent: true, tag: 'Ai' },
+  goose: { label: 'goose', color: '#E8E8E8', agent: true, tag: 'Go' },
+  crush: { label: 'Crush', color: '#F27CB4', agent: true, tag: 'Cr' },
+  droid: { label: 'Droid', color: '#F2A65A', agent: true, tag: 'D' },
+  grok: { label: 'Grok', color: '#E8E8E8', agent: true, tag: 'Gk' },
+  kimi: { label: 'Kimi', color: '#7AB8FF', agent: true, tag: 'K' },
+  'kiro-cli': { label: 'Kiro', color: '#9A7BFF', agent: true, tag: 'Ki' },
+  qodercli: { label: 'Qoder', color: '#5CC8BE', agent: true, tag: 'Qo' },
+  hermes: { label: 'Hermes', color: '#E5C062', agent: true, tag: 'H' },
+  omp: { label: 'oh-my-pi', color: '#5CC8BE', agent: true, tag: 'ω' }
+}
+
+/** How a "+" menu entry looks: the program it starts (keys from main/agents.ts). */
+const KEY_BIN: Record<string, string> = { claude: 'claude', codex: 'codex', pi: 'pi', opencode: 'opencode', gemini: 'gemini', antigravity: 'agy', cursor: 'cursor-agent', copilot: 'copilot', amp: 'amp', qwen: 'qwen', aider: 'aider', goose: 'goose', crush: 'crush', droid: 'droid', grok: 'grok', kimi: 'kimi', kiro: 'kiro-cli', qoder: 'qodercli', hermes: 'hermes', omp: 'omp' }
+export function choiceLook(key: string): { color: string; tag: string } {
+  const p = PROGRAMS[KEY_BIN[key] ?? '']
+  if (p) return { color: p.color, tag: p.tag }
+  if (key === 'shell') return { color: 'var(--mute)', tag: '$' }
+  return { color: 'var(--mute)', tag: key.startsWith('template:') ? 'T' : '›' }
 }
 const SHELLS = new Set(['fish', 'bash', 'zsh', 'sh', 'nu', 'dash', 'shell'])
 

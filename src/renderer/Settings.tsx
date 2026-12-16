@@ -54,9 +54,11 @@ export default function Settings({ onClose }: { onClose: () => void }) {
   const p = usePrefs()
   const [fonts, setFonts] = useState<{ all: string[]; mono: string[] }>({ all: [], mono: [] })
   const [sys, setSys] = useState<Prefs | null>(null)
+  const [found, setFound] = useState<string[] | null>(null)
   useEffect(() => {
     window.wb.prefs.fonts().then(setFonts)
     window.wb.prefs.defaults().then(setSys)
+    window.wb.hc.agents().then((c) => setFound(c.filter((x) => x.kind === 'agent').map((x) => x.label))).catch(() => setFound([]))
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -148,6 +150,23 @@ export default function Settings({ onClose }: { onClose: () => void }) {
 
           <section>
             <h3>Agents</h3>
+            <Row label="Found on this computer" hint="the + menu shows what is installed; it updates by itself">
+              <span className="set-found">{found === null ? 'looking…' : found.length ? found.join(' · ') : 'none of the known agents'}</span>
+            </Row>
+            <Row label="Your commands" hint="added to the + menu; they run in your shell">
+              <div className="set-custom">
+                {p.customAgents.map((c, i) => (
+                  <div key={i} className="set-custom-row">
+                    <input className="set-input" placeholder="Name" value={c.label} spellCheck={false}
+                      onChange={(e) => set({ customAgents: p.customAgents.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
+                    <input className="set-input" placeholder="command, e.g. aider --model sonnet" value={c.command} spellCheck={false}
+                      onChange={(e) => set({ customAgents: p.customAgents.map((x, j) => (j === i ? { ...x, command: e.target.value } : x)) })} />
+                    <button className="pbtn" title="Remove" onClick={() => set({ customAgents: p.customAgents.filter((_, j) => j !== i) })}>✕</button>
+                  </div>
+                ))}
+                <button className="set-reset" onClick={() => set({ customAgents: [...p.customAgents, { label: '', command: '' }] })}>+ Add command</button>
+              </div>
+            </Row>
             <Row label="“Working in this tab” bar" hint="under a page while an agent acts in it">
               <Toggle value={p.agentBanner} onChange={(v) => set({ agentBanner: v })} />
             </Row>

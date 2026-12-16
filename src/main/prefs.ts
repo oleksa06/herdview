@@ -40,7 +40,8 @@ function systemDefaults(): Prefs {
     notifyBlocked: true,
     notifySound: true,
     notifyVolume: 0.7,
-    notifyDesktop: true
+    notifyDesktop: true,
+    customAgents: []
   }
 }
 
