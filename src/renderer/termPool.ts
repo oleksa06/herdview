@@ -100,7 +100,10 @@ function termOptions(p: Prefs) {
   }
 }
 
-/** DOM: the browser's own text (crisp, like the rest of the app). WebGL: faster, thinner text. */
+/**
+ * WebGL (default): draws block, box and powerline characters itself, so logos and frames have
+ * no seams between cells, and is faster. DOM: the browser's own text, glyphs from the font.
+ */
 function setRenderer(e: Entry, kind: Prefs['termRenderer']): void {
   if (kind === 'webgl' && !e.gl) {
     try {

@@ -103,9 +103,9 @@ export default function Settings({ onClose }: { onClose: () => void }) {
               <Choice value={p.termWeight} onChange={(v) => set({ termWeight: v })}
                 options={[['normal', 'Regular'], ['500', 'Medium'], ['600', 'Semibold']]} />
             </Row>
-            <Row label="Text rendering" hint="Crisp uses the system's own text; GPU is faster with heavy output">
+            <Row label="Text rendering" hint="GPU draws blocks and frames seamlessly and is faster; Crisp uses the system's text">
               <Choice value={p.termRenderer} onChange={(v) => set({ termRenderer: v })}
-                options={[['dom', 'Crisp'], ['webgl', 'GPU']]} />
+                options={[['webgl', 'GPU'], ['dom', 'Crisp']]} />
             </Row>
             <Row label="Cursor">
               <Choice value={p.cursorStyle} onChange={(v) => set({ cursorStyle: v })}

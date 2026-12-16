@@ -29,7 +29,7 @@ function systemDefaults(): Prefs {
     termSize,
     termLineHeight: 1, // as in kitty: rows of Braille dots and blocks meet without gaps
     termWeight: 'normal',
-    termRenderer: 'dom',
+    termRenderer: 'webgl', // draws block and box characters itself: logos and frames without seams
     cursorStyle: 'block',
     cursorBlink: true,
     shell,
