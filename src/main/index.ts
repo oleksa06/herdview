@@ -121,6 +121,10 @@ app.whenReady().then(() => {
   tabs.restore()
   const cdp = new CdpProxy(devtoolsPort, tabs)
   cdp.onActivity = (targetId, terminal) => tabs.noteAgent(targetId, terminal)
+  tabs.agentWorking = (terminal) => {
+    const t = terminal ? hc.terminal(terminal) : undefined
+    return t?.status?.state ? t.status.state === 'working' : null
+  }
   tabs.agentLook = (terminal) => {
     const t = terminal ? hc.terminal(terminal) : undefined
     const label = t ? agentName(t) : 'Agent'

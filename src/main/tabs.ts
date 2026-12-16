@@ -124,6 +124,8 @@ export class Tabs implements TabsApi {
       }
     })
     wc.on('before-input-event', (e, input) => this.shortcut(e, input, id))
+    // A new page has no cursor of its own: put the agent's back where it was.
+    wc.on('dom-ready', () => { if (this.cursors.get(id)?.shown) this.drawCursor(id, 'show') })
     wc.on('context-menu', (_e, p) => this.contextMenu(wc, p))
   }
 
@@ -244,6 +246,7 @@ export class Tabs implements TabsApi {
       const now = Date.now()
       const prev = this.agentOf.get(id)
       this.agentOf.set(id, { terminal, at: now })
+      this.cursorBusy(id, terminal, null)
       if (!prev || prev.terminal !== terminal || now - (this.lastSent.get(id) ?? 0) > 1000) {
         this.lastSent.set(id, now)
         this.changed()
@@ -279,22 +282,73 @@ export class Tabs implements TabsApi {
   /** Who an hc terminal is, for its cursor: set by the app (name and colour). */
   agentLook: (terminal: string | null) => { label: string; color: string } = () => ({ label: 'Agent', color: '#8EA6F2' })
 
-  pointer(targetId: string, event: { type: string; x: number; y: number }, terminal: string | null): void {
+  /** Is this hc terminal's agent working right now (set by the app; false: unknown). */
+  agentWorking: (terminal: string | null) => boolean | null = () => null
+
+  /**
+   * The agent's cursor in each tab: where it last pointed, whose it is, when the agent last
+   * did anything there. It shows as soon as an agent acts in a tab — not only when it moves
+   * the mouse — stays while the agent works (3 min at most without a command), fades a few
+   * seconds after it stops, and comes back on each new page the tab loads meanwhile.
+   */
+  private cursors = new Map<number, { x: number | null; y: number | null; terminal: string | null; at: number; shown: boolean; quietUntil: number }>()
+  private cursorTimer: NodeJS.Timeout | null = null
+
+  private drawCursor(id: number, type: string): Promise<unknown> {
+    const wc = live(this.views.get(id))
+    const c = this.cursors.get(id)
+    if (!wc || !c) return Promise.resolve()
+    const code = type === 'hide' || type === 'fade'
+      ? cursorScript({ type })
+      : cursorScript({ type, x: c.x, y: c.y, ...this.agentLook(c.terminal) })
+    return wc.executeJavaScriptInIsolatedWorld(CURSOR_WORLD, [{ code }]).catch(() => {})
+  }
+
+  private cursorBusy(id: number, terminal: string | null, event: { type: string; x: number; y: number } | null): void {
     if (!prefs().agentCursor) return
-    this.tabOfTarget(targetId).then((id) => {
-      const wc = id != null ? live(this.views.get(id)) : null
-      if (!wc) return
-      const code = cursorScript({ ...event, ...this.agentLook(terminal) })
-      wc.executeJavaScriptInIsolatedWorld(CURSOR_WORLD, [{ code }]).catch(() => {})
-    })
+    const now = Date.now()
+    let c = this.cursors.get(id)
+    if (!c) { c = { x: null, y: null, terminal, at: now, shown: false, quietUntil: 0 }; this.cursors.set(id, c) }
+    c.terminal = terminal
+    c.at = now
+    if (event) { c.x = event.x; c.y = event.y }
+    if (now < c.quietUntil) return
+    if (event) { c.shown = true; this.drawCursor(id, event.type) }
+    else if (!c.shown) { c.shown = true; this.drawCursor(id, 'show') }
+    if (!this.cursorTimer) this.cursorTimer = setInterval(() => this.cursorTick(), 1000)
+  }
+
+  /** Once a second: fade cursors whose agents stopped, bring back ones a screenshot hid. */
+  private cursorTick(): void {
+    const now = Date.now()
+    for (const [id, c] of this.cursors) {
+      if (!live(this.views.get(id))) { this.cursors.delete(id); continue }
+      const idle = now - c.at
+      const working = this.agentWorking(c.terminal)
+      const keep = prefs().agentCursor && (working === true ? idle < 180_000 : idle < 6_000)
+      if (!keep) {
+        if (c.shown) this.drawCursor(id, 'fade')
+        this.cursors.delete(id)
+      } else if (!c.shown && now >= c.quietUntil) {
+        c.shown = true
+        this.drawCursor(id, 'show')
+      }
+    }
+    if (!this.cursors.size && this.cursorTimer) { clearInterval(this.cursorTimer); this.cursorTimer = null }
+  }
+
+  pointer(targetId: string, event: { type: string; x: number; y: number }, terminal: string | null): void {
+    this.tabOfTarget(targetId).then((id) => { if (id != null) this.cursorBusy(id, terminal, event) })
   }
 
   async beforeCapture(targetId: string): Promise<void> {
     const id = await this.tabOfTarget(targetId)
-    const wc = id != null ? live(this.views.get(id)) : null
-    if (!wc) return
-    const hidden = wc.executeJavaScriptInIsolatedWorld(CURSOR_WORLD, [{ code: cursorScript({ type: 'hide' }) }]).catch(() => {})
-    await Promise.race([hidden, new Promise((r) => setTimeout(r, 300))])
+    const c = id != null ? this.cursors.get(id) : undefined
+    if (id == null || !c) return
+    // Out of the picture, and out of sight for a moment so the screenshot can't catch it coming back.
+    c.quietUntil = Date.now() + 1500
+    c.shown = false
+    await Promise.race([this.drawCursor(id, 'hide'), new Promise((r) => setTimeout(r, 300))])
   }
 
   /** A picture of the shown tab, to stand in for it while something covers the panel. */
