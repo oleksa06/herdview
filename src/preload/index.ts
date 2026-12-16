@@ -45,6 +45,12 @@ const api = {
     create: (url?: string): Promise<number> => ipcRenderer.invoke('tabs:create', url),
     select: (id: number): Promise<void> => ipcRenderer.invoke('tabs:select', id),
     close: (id: number): Promise<void> => ipcRenderer.invoke('tabs:close', id),
+    dismissHuman: (id: number): Promise<void> => ipcRenderer.invoke('tabs:dismiss-human', id),
+    onNeedsHuman: (cb: (e: { id: number; service: string; terminal: string | null }) => void): (() => void) => {
+      const h = (_e: unknown, ev: { id: number; service: string; terminal: string | null }) => cb(ev)
+      ipcRenderer.on('tabs:needs-human', h)
+      return () => ipcRenderer.off('tabs:needs-human', h)
+    },
     navigate: (id: number, action: string): Promise<void> => ipcRenderer.invoke('tabs:navigate', id, action),
     bounds: (b: { x: number; y: number; width: number; height: number; radius?: number } | null): void => ipcRenderer.send('tabs:bounds', b),
     focusPage: (): Promise<void> => ipcRenderer.invoke('tabs:focus-page'),

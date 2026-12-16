@@ -179,6 +179,21 @@ export default function App() {
     const n = new Notification(title, { body, silent: true, tag: addr })
     n.onclick = () => { window.wb.win.focus(); showTerminal(addr) }
   }
+  // A page needs a person (CAPTCHA, Cloudflare): show the browser there, and call the user —
+  // a sound always, a system notification when they're in another app.
+  const humanRef = useRef<(e: { id: number; service: string; terminal: string | null }) => void>(() => {})
+  humanRef.current = ({ service, terminal }) => {
+    setPanel('browser')
+    const p = getPrefs()
+    if (!p.notifyBlocked) return
+    if (p.notifySound) chime('blocked', p.notifyVolume)
+    if (!p.notifyDesktop || document.hasFocus()) return
+    const who = terminal ? programOf(st.terminals[terminal]).label : null
+    const n = new Notification(`${service} check`, { body: `${who ? who + ' needs' : 'A page needs'} you to complete it in the browser`, silent: true, tag: 'human' })
+    n.onclick = () => { window.wb.win.focus(); setPanel('browser') }
+  }
+  useEffect(() => window.wb.browser.onNeedsHuman((e) => humanRef.current(e)), [])
+
   useEffect(() => {
     if (!st.connected) return
     const now = new Map<string, Status | null>()

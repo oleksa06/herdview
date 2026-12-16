@@ -93,7 +93,9 @@ export default function Browser({ addressFocus, hc, onShowTerminal, covered, wid
             onClick={() => window.wb.browser.select(t.id)}
             onAuxClick={(e) => { if (e.button === 1) window.wb.browser.close(t.id) }}>
             {t.loading ? <span className="bspin" /> : t.favicon ? <img className="bfav" src={t.favicon} alt="" /> : <span className="bfav none" />}
-            {(() => { const a = tabAgent(t.agent, hc, now); return a && <span className="dot pulse" title={`${a.label} is working in this tab`} style={{ background: a.color }} /> })()}
+            {t.human
+              ? <span className="bhuman-mark" title={`${t.human} check: needs you`}>!</span>
+              : (() => { const a = tabAgent(t.agent, hc, now); return a && <span className="dot pulse" title={`${a.label} is working in this tab`} style={{ background: a.color }} /> })()}
             <span className="btitle">{t.title && t.title !== 'about:blank' ? t.title : 'New tab'}</span>
             <button className="wclose" title="Close tab"
               onClick={(e) => { e.stopPropagation(); window.wb.browser.close(t.id) }}>✕</button>
@@ -126,7 +128,15 @@ export default function Browser({ addressFocus, hc, onShowTerminal, covered, wid
         {still && <img className="still" src={still} alt=""
           onLoad={(e) => { e.currentTarget.style.width = `${e.currentTarget.naturalWidth / window.devicePixelRatio}px` }} />}
       </div>
-      {(() => {
+      {tab?.human && (
+        // Only a person can pass it: an agent that ran into it waits for the user.
+        <div className="bbanner human">
+          <span className="bhuman-mark">!</span>
+          <span><b>{tab.human}</b> wants a person: complete the check on this page{tab.agent && now - tab.agent.at < 120_000 ? ', the agent is waiting' : ''}.</span>
+          <button className="bjump" onClick={() => window.wb.browser.dismissHuman(tab.id)}>Done</button>
+        </div>
+      )}
+      {!tab?.human && (() => {
         // Nothing is locked: this only says who else is clicking here.
         const a = tab && tabAgent(tab.agent, hc, now)
         if (!a || !prefs.agentBanner) return null

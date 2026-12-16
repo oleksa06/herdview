@@ -134,6 +134,10 @@ app.whenReady().then(() => {
   const browserSession = session.fromPartition('persist:browser')
   applyAdblock(browserSession)
   onPrefs(() => applyAdblock(browserSession))
+  // A page that needs a person (a CAPTCHA, Cloudflare's check): the window shows it and calls the user.
+  tabs.onNeedsHuman = (id, service, terminal) => {
+    if (!win.isDestroyed()) win.webContents.send('tabs:needs-human', { id, service, terminal })
+  }
   devtoolsPort() // our own port, remembered right away
   const cdp = new CdpProxy(devtoolsPort, tabs)
   cdp.onActivity = (targetId, terminal) => tabs.noteAgent(targetId, terminal)

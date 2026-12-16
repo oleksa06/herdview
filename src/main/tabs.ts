@@ -10,6 +10,10 @@ import { prefs } from './prefs'
 import { targetIdOf, type TabsApi } from './cdp-proxy'
 import { GLOBAL_KEYS, keyName } from '../shared/keys'
 import { CURSOR_WORLD, cursorScript } from './cursor'
+import { HUMAN_CHECK_SCRIPT } from './human-check'
+
+/** The world the page checks run in (apart from the page's own scripts). */
+const HUMAN_WORLD = 1043
 
 /** What the window's tab strip needs to know about one tab. */
 export interface TabInfo {
@@ -22,6 +26,8 @@ export interface TabInfo {
   canForward: boolean
   /** The agent that last acted in this tab over CDP: its hc terminal (null: unknown) and when. */
   agent: { terminal: string | null; at: number } | null
+  /** A check only a person can pass is on this page (its service), see human-check.ts. */
+  human: string | null
 }
 
 export interface DownloadInfo { id: string; name: string; path: string; received: number; total: number; state: string }
@@ -100,7 +106,10 @@ export class Tabs implements TabsApi {
       ;(view as any).failed = url
       wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(errorPage(url, desc, code))).catch(() => {})
     })
-    wc.on('page-title-updated', upd)
+    wc.on('page-title-updated', () => { upd(); this.checkSoon(id) })
+    wc.on('did-stop-loading', () => this.checkSoon(id))
+    wc.on('did-navigate-in-page', () => this.checkSoon(id))
+    wc.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) this.dismissed.delete(id) })
     wc.on('page-favicon-updated', (_e, icons) => { (view as any).favicon = icons[0] ?? null; upd() })
     // window.close() from a page (an OAuth popup when it's done) destroys it: drop its tab.
     // Never touch views from inside the destruction itself: do it on the next turn.
@@ -279,6 +288,48 @@ export class Tabs implements TabsApi {
     this.tabOfTarget(targetId).then((id) => { if (id != null && id !== this.active) this.select(id) })
   }
 
+  // ---- a page that needs a person: spotted here, shown by the panel, the user is called ----
+  private human = new Map<number, string>()
+  /** Tabs where the user closed the notice: not again until the tab goes to another page. */
+  private dismissed = new Set<number>()
+  private checkTimers = new Map<number, NodeJS.Timeout[]>()
+  /** Called when a tab starts needing a person: the window shows it and calls the user. */
+  onNeedsHuman: ((id: number, service: string, terminal: string | null) => void) | null = null
+
+  /** Look a few times after a page changes (checks often draw themselves a moment later). */
+  private checkSoon(id: number): void {
+    for (const t of this.checkTimers.get(id) ?? []) clearTimeout(t)
+    this.checkTimers.set(id, [400, 1500, 4000].map((ms) => setTimeout(() => this.checkHuman(id), ms)))
+  }
+
+  private async checkHuman(id: number): Promise<void> {
+    const wc = live(this.views.get(id))
+    if (!wc) { this.human.delete(id); return }
+    const found: string | null = await wc.executeJavaScriptInIsolatedWorld(HUMAN_WORLD, [{ code: HUMAN_CHECK_SCRIPT }]).catch(() => null)
+    const was = this.human.get(id) ?? null
+    const now = found && !this.dismissed.has(id) ? found : null
+    if (now) {
+      this.human.set(id, now)
+      // Still there: look again until it's passed.
+      this.checkTimers.set(id, [setTimeout(() => this.checkHuman(id), 2000)])
+    } else this.human.delete(id)
+    if (now === was) return
+    this.changed()
+    if (now && !was) {
+      const a = this.agentOf.get(id)
+      const terminal = a && Date.now() - a.at < 120_000 ? a.terminal : null
+      // An agent ran into it: show that tab (the user may be looking elsewhere).
+      if (a && Date.now() - a.at < 120_000) this.select(id)
+      this.onNeedsHuman?.(id, now, terminal)
+    }
+  }
+
+  /** The user closed the notice on this tab. */
+  dismissHuman(id: number): void {
+    this.dismissed.add(id)
+    if (this.human.delete(id)) this.changed()
+  }
+
   /** Who an hc terminal is, for its cursor: set by the app (name and colour). */
   agentLook: (terminal: string | null) => { label: string; color: string } = () => ({ label: 'Agent', color: '#8EA6F2' })
 
@@ -379,7 +430,8 @@ export class Tabs implements TabsApi {
         loading: wc.isLoading(),
         canBack: wc.navigationHistory.canGoBack(),
         canForward: wc.navigationHistory.canGoForward(),
-        agent: this.agentOf.get(id) ?? null
+        agent: this.agentOf.get(id) ?? null,
+        human: this.human.get(id) ?? null
       }
     })
   }
@@ -472,6 +524,7 @@ export function registerTabs(tabs: Tabs): void {
   ipcMain.handle('tabs:create', (_e, url: string) => tabs.create(url ?? HOME_URL))
   ipcMain.handle('tabs:select', (_e, id: number) => tabs.select(id))
   ipcMain.handle('tabs:close', (_e, id: number) => tabs.close(id))
+  ipcMain.handle('tabs:dismiss-human', (_e, id: number) => tabs.dismissHuman(id))
   ipcMain.handle('tabs:navigate', (_e, id: number, action: string) => tabs.navigate(id, action))
   ipcMain.on('tabs:bounds', (_e, b: Rectangle | null) => tabs.setBounds(b))
   ipcMain.handle('tabs:focus-page', () => tabs.focusPage())

@@ -66,6 +66,8 @@ export interface BrowserTab {
   canBack: boolean
   canForward: boolean
   agent: { terminal: string | null; at: number } | null
+  /** A check only a person can pass is on this page (its service: "Cloudflare", "reCAPTCHA"…). */
+  human: string | null
 }
 export interface Download { id: string; name: string; path: string; received: number; total: number; state: string }
 export interface BrowserState { tabs: BrowserTab[]; active: number | null; downloads: Download[] }
