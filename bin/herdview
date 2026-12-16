@@ -1,0 +1,7 @@
+#!/bin/sh
+# Start Herdview from the desktop: rebuild first if the sources changed since the last build.
+cd "$(dirname "$(readlink -f "$0")")/.." || exit 1
+if [ ! -f out/main/index.js ] || [ -n "$(find src -newer out/main/index.js -print -quit)" ]; then
+  npx --no-install electron-vite build >/dev/null 2>&1 || exit 1
+fi
+exec ./node_modules/.bin/electron --ozone-platform=wayland . "$@"

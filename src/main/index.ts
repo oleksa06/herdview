@@ -41,6 +41,7 @@ function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: saved.width,
     height: saved.height,
+    icon: join(__dirname, '../../assets/icons/herdview-terminal-512.png'),
     minWidth: 900,
     minHeight: 560,
     backgroundColor: '#0a0a0a',
@@ -91,6 +92,14 @@ function createWindow(): BrowserWindow {
   else win.loadFile(join(__dirname, '../renderer/index.html'))
   return win
 }
+
+// One Herdview at a time (two would fight over the CDP and API ports): a second start
+// brings the first window forward.
+if (!app.requestSingleInstanceLock()) app.quit()
+app.on('second-instance', () => {
+  const w = BrowserWindow.getAllWindows()[0]
+  if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus() }
+})
 
 app.whenReady().then(() => {
   registerSettings()

@@ -305,7 +305,17 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <span className="appname"><i className="logo" />Herdview</span>
+        <span className="appname">
+          {/* the app icon's mark: an H whose crossbar is the herd, the orange one being watched */}
+          <svg className="logo" viewBox="0 0 12 12" aria-hidden="true" shapeRendering="crispEdges">
+            <rect x="0" y="0" width="2" height="12" fill="currentColor" />
+            <rect x="10" y="0" width="2" height="12" fill="currentColor" />
+            <rect x="2.5" y="5" width="2" height="2" fill="currentColor" />
+            <rect x="5" y="5" width="2" height="2" fill="currentColor" />
+            <rect x="7.5" y="5" width="2" height="2" fill="var(--claude)" />
+          </svg>
+          Herdview
+        </span>
         <button className="tpal" onClick={() => setPalette(true)} title="Command palette">Commands <span>Ctrl+Shift+P</span></button>
         <div className="spacer" />
         <button className="ttab" onClick={() => setSettingsOpen(true)} title="Settings (Ctrl+,)"><span className="tkey">[,]</span>Settings</button>

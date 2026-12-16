@@ -51,8 +51,7 @@ button:disabled { cursor: default; opacity: .45; }
 /* ---------- top bar ---------- */
 .topbar { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; flex: none; font-family: var(--mono); font-size: 12px; }
 .appname { display: flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 600; letter-spacing: .2px; }
-.logo { width: 12px; height: 14px; border: 2px solid var(--ink); border-radius: 2px; position: relative; display: inline-block; }
-.logo::after { content: ''; position: absolute; left: 1px; right: 1px; bottom: 1px; height: 5px; background: var(--ink); }
+.logo { width: 14px; height: 14px; color: var(--ink); flex: none; }
 .tpal { display: flex; align-items: center; gap: 10px; height: 26px; padding: 0 10px; border-radius: 7px; color: var(--mute); border: 1px solid var(--line2); font-family: var(--mono); font-size: 11.5px; }
 .tpal:hover { color: var(--ink); border-color: var(--line3); }
 .tpal span { color: var(--dim); }
