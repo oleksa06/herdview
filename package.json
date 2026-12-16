@@ -2,6 +2,7 @@
   "name": "herdview",
   "version": "0.1.0",
   "private": true,
+  "license": "GPL-3.0-or-later",
   "description": "Herdview: terminals and agents of herdr-core beside a browser you share with them",
   "main": "./out/main/index.js",
   "scripts": {
