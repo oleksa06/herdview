@@ -305,7 +305,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <span className="appname"><i className="logo" />workbench</span>
+        <span className="appname"><i className="logo" />Herdview</span>
         <button className="tpal" onClick={() => setPalette(true)} title="Command palette">Commands <span>Ctrl+Shift+P</span></button>
         <div className="spacer" />
         <button className="ttab" onClick={() => setSettingsOpen(true)} title="Settings (Ctrl+,)"><span className="tkey">[,]</span>Settings</button>

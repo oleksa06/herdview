@@ -63,7 +63,7 @@ export class Tabs implements TabsApi {
     this.win = win
     this.ses = session.fromPartition('persist:browser')
     // Sites treat "Electron" in the user agent as an unknown browser; look like the Chrome it is.
-    this.ses.setUserAgent(this.ses.getUserAgent().replace(/\s(Electron|workbench)\/\S+/g, ''))
+    this.ses.setUserAgent(this.ses.getUserAgent().replace(/\s(Electron|herdview|workbench)\/\S+/g, ''))
     this.ses.on('will-download', (_e, item) => {
       const id = String(Date.now()) + Math.random().toString(16).slice(2, 6)
       const path = uniquePath(join(app.getPath('downloads') || join(homedir(), 'Downloads'), item.getFilename()))

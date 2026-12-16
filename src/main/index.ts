@@ -44,7 +44,7 @@ function createWindow(): BrowserWindow {
     minWidth: 900,
     minHeight: 560,
     backgroundColor: '#0a0a0a',
-    title: 'workbench',
+    title: 'Herdview',
     autoHideMenuBar: true,
     show: false,
     webPreferences: {

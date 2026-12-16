@@ -1,8 +1,8 @@
 {
-  "name": "workbench",
+  "name": "herdview",
   "version": "0.1.0",
   "private": true,
-  "description": "Рабочее пространство для агентов hc со встроенным браузером",
+  "description": "Herdview: terminals and agents of herdr-core beside a browser you share with them",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev -- --ozone-platform=wayland",

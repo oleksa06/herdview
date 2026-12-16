@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// wb — what the user sees in workbench's browser, for agents.
+// wb — what the user sees in Herdview's browser, for agents.
 //   wb active [--json]   the tab shown in the panel: URL, title, CDP target id
 //   wb tabs   [--json]   all tabs (* = the one shown)
 // Talks to 127.0.0.1:${WB_API_PORT:-9223}; the browser itself is CDP on 127.0.0.1:9222.
@@ -13,7 +13,7 @@ async function get(path) {
     const r = await fetch(`http://127.0.0.1:${port}${path}`)
     return await r.json()
   } catch {
-    console.error('wb: workbench is not running (no API on 127.0.0.1:' + port + ')')
+    console.error('wb: Herdview is not running (no API on 127.0.0.1:' + port + ')')
     process.exit(2)
   }
 }

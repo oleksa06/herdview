@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" shape-rendering="crispEdges">
+  <!-- flat, mono, pixel-built: an H whose crossbar is the herd; the orange one is the agent you watch -->
+  <rect x="0" y="0" width="1024" height="1024" rx="200" fill="#0a0a0a" shape-rendering="geometricPrecision"/>
+  <rect x="6" y="6" width="1012" height="1012" rx="195" fill="none" stroke="#ffffff" stroke-opacity=".10" stroke-width="4" shape-rendering="geometricPrecision"/>
+  <g transform="translate(176 176)">
+    <!-- unit = 56 px, mark = 12 × 12 units -->
+    <rect x="0"   y="0"   width="112" height="672" fill="#fafafa"/>
+    <rect x="560" y="0"   width="112" height="672" fill="#fafafa"/>
+    <rect x="140" y="280" width="112" height="112" fill="#fafafa"/>
+    <rect x="280" y="280" width="112" height="112" fill="#fafafa"/>
+    <rect x="420" y="280" width="112" height="112" fill="#E58A62"/>
+    <!-- a terminal underline under the last one: the cursor -->
+    <rect x="420" y="420" width="112" height="28" fill="#E58A62" fill-opacity=".55"/>
+  </g>
+</svg>
