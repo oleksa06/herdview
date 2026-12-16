@@ -25,15 +25,27 @@ process.on('unhandledRejection', (err) => console.error('[wb] unhandled rejectio
 // Agents drive the shared browser over CDP on 127.0.0.1:9222, through a proxy that shows
 // them only the browser tabs. Electron's own debugging port is random and loopback-only.
 const CDP_PORT = Number(process.env.WB_CDP_PORT || 9222)
-app.commandLine.appendSwitch('remote-debugging-port', '0')
-app.commandLine.appendSwitch('remote-debugging-address', '127.0.0.1')
+// One Herdview at a time (two would fight over the CDP and API ports): a second start
+// brings the first window forward. Asked first, so a second start opens no debugging port
+// of its own and doesn't overwrite DevToolsActivePort, the first one's port.
+const firstInstance = app.requestSingleInstanceLock()
+if (firstInstance) {
+  app.commandLine.appendSwitch('remote-debugging-port', '0')
+  app.commandLine.appendSwitch('remote-debugging-address', '127.0.0.1')
+}
 // Background and covered tabs must keep rendering (an agent may be clicking in them).
 app.commandLine.appendSwitch('disable-renderer-backgrounding')
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
 
-/** Electron's real debugging port, from the DevToolsActivePort file it writes at start. */
+/**
+ * Electron's real debugging port, from the DevToolsActivePort file it writes at start: read
+ * once and kept, so nothing that writes the file later can point the proxy elsewhere.
+ */
+let ourPort: number | null = null
 function devtoolsPort(): number | null {
-  try { return Number(readFileSync(join(app.getPath('userData'), 'DevToolsActivePort'), 'utf8').split('\n')[0]) || null } catch { return null }
+  if (ourPort) return ourPort
+  try { ourPort = Number(readFileSync(join(app.getPath('userData'), 'DevToolsActivePort'), 'utf8').split('\n')[0]) || null } catch { /* not yet */ }
+  return ourPort
 }
 
 // niri / Wayland: native Wayland backend, crisp text, correct fractional scale.
@@ -98,9 +110,7 @@ function createWindow(): BrowserWindow {
   return win
 }
 
-// One Herdview at a time (two would fight over the CDP and API ports): a second start
-// brings the first window forward.
-if (!app.requestSingleInstanceLock()) app.quit()
+if (!firstInstance) app.quit()
 app.on('second-instance', () => {
   const w = BrowserWindow.getAllWindows()[0]
   if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus() }
@@ -124,6 +134,7 @@ app.whenReady().then(() => {
   const browserSession = session.fromPartition('persist:browser')
   applyAdblock(browserSession)
   onPrefs(() => applyAdblock(browserSession))
+  devtoolsPort() // our own port, remembered right away
   const cdp = new CdpProxy(devtoolsPort, tabs)
   cdp.onActivity = (targetId, terminal) => tabs.noteAgent(targetId, terminal)
   tabs.agentWorking = (terminal) => {
