@@ -15,6 +15,24 @@ export interface TabsApi {
   createForAgent(url: string, background: boolean): Promise<string>
   /** Show the tab with this target id in the panel. */
   activateTarget(targetId: string): void
+  /** An agent moved, clicked or scrolled the mouse in a tab (CSS pixels of its viewport). */
+  pointer(targetId: string, event: { type: string; x: number; y: number }, terminal: string | null): void
+  /** About to take a picture of a tab for an agent: take the agent's cursor out of it first. */
+  beforeCapture(targetId: string): Promise<void>
+}
+
+/**
+ * Passes a client's messages on in order, but lets one wait for something first (a cursor
+ * to hide before a screenshot): the ones after it wait too, so the order never changes.
+ */
+class InOrder {
+  private queue: Promise<unknown> = Promise.resolve()
+  private waiting = 0
+  run(job: () => unknown, mustWait: boolean): void {
+    if (!mustWait && !this.waiting) { job(); return }
+    this.waiting++
+    this.queue = this.queue.then(job).catch(() => {}).finally(() => { this.waiting-- })
+  }
 }
 
 type Json = Record<string, any>
@@ -136,15 +154,29 @@ export class CdpProxy {
     send(404, 'Unknown path')
   }
 
+  /** What a page command means for the user's view: a tab brought to front, the mouse moving. */
+  private watch(targetId: string, msg: Json, who: Who): void {
+    if (msg.method === 'Page.bringToFront') this.tabs.activateTarget(targetId)
+    else if (msg.method === 'Input.dispatchMouseEvent' && typeof msg.params?.x === 'number') {
+      who.ready.then(() => this.tabs.pointer(targetId, { type: msg.params.type, x: msg.params.x, y: msg.params.y }, who.terminal))
+    }
+  }
+
   // ---- a page's own endpoint: a plain pipe, counted as activity on that tab ----
   private pageSession(client: WebSocket, upstream: WebSocket, targetId: string, who: Who): void {
     const queue: string[] = []
     upstream.on('open', () => { for (const m of queue) upstream.send(m); queue.length = 0 })
     // CDP speaks text frames only: pass messages on as text.
+    const order = new InOrder()
+    const pass = (text: string) => { if (upstream.readyState === WebSocket.OPEN) upstream.send(text); else queue.push(text) }
     client.on('message', (m) => {
       const text = m.toString()
-      try { if (!isSetup(JSON.parse(text).method)) this.touch(targetId, who) } catch { /* not JSON */ }
-      if (upstream.readyState === WebSocket.OPEN) upstream.send(text); else queue.push(text)
+      let msg: Json = {}
+      try { msg = JSON.parse(text) } catch { /* not JSON */ }
+      if (!isSetup(msg.method)) this.touch(targetId, who)
+      const capture = msg.method === 'Page.captureScreenshot' && !msg.sessionId
+      if (!msg.sessionId) this.watch(targetId, msg, who)
+      order.run(async () => { if (capture) await this.tabs.beforeCapture(targetId); pass(text) }, capture)
     })
     upstream.on('message', (m) => client.readyState === WebSocket.OPEN && client.send(m.toString()))
     const close = () => { client.close(); upstream.close() }
@@ -183,15 +215,27 @@ export class CdpProxy {
 
     upstream.on('open', () => { for (const m of queue) upstream.send(m); queue.length = 0 })
 
-    client.on('message', async (raw) => {
+    const order = new InOrder()
+    client.on('message', (raw) => {
       let msg: Json
       try { msg = JSON.parse(raw.toString()) } catch { return }
+      const target = msg.sessionId ? sessionTarget.get(msg.sessionId) : undefined
+      const capture = msg.method === 'Page.captureScreenshot' && !!target
+      order.run(async () => {
+        if (capture) await this.tabs.beforeCapture(target!)
+        await handle(msg)
+      }, capture)
+    })
+
+    const handle = async (msg: Json) => {
       const { id, method, params = {}, sessionId } = msg
       if (sessionId && hiddenSessions.has(sessionId)) {
         toClient({ id, sessionId, error: { code: -32000, message: 'No such session' } })
         return
       }
-      if (sessionId && !isSetup(method)) this.touch(sessionTarget.get(sessionId), who)
+      const target = sessionId ? sessionTarget.get(sessionId) : undefined
+      if (sessionId && !isSetup(method)) this.touch(target, who)
+      if (target) this.watch(target, msg, who)
 
       switch (method) {
         case 'Target.createTarget': {
@@ -236,7 +280,7 @@ export class CdpProxy {
           break
       }
       toUpstream(msg)
-    })
+    }
 
     upstream.on('message', (raw) => {
       let msg: Json

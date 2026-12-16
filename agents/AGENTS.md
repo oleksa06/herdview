@@ -26,6 +26,11 @@ click in it whenever they like; nothing is locked. Don't fight them for a page.
 in the user's panel; `hv tabs` lists all tabs (`*` = shown). "This page", "here", "the open
 tab" mean that tab. Prefer a **new tab** for your own browsing unless asked to use the user's.
 
+Use as many tabs as the task needs: open several, switch between them, close the ones you
+opened when done. The user's panel follows you: the tab you bring to front (Playwright
+`browser_tabs` select, agent-browser `tab <id>`) is the one they see, and your mouse shows
+there as a cursor with your name.
+
 ## Other agents
 
 Start helpers with `hc run --bg <agent>` (e.g. `hc run --bg claude`, `hc run --bg pi`); the

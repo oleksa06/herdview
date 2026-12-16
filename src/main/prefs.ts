@@ -41,7 +41,8 @@ function systemDefaults(): Prefs {
     notifySound: true,
     notifyVolume: 0.7,
     notifyDesktop: true,
-    customAgents: []
+    customAgents: [],
+    agentCursor: true
   }
 }
 

@@ -9,6 +9,7 @@ import { getSetting, setSetting } from './settings'
 import { prefs } from './prefs'
 import { targetIdOf, type TabsApi } from './cdp-proxy'
 import { GLOBAL_KEYS, keyName } from '../shared/keys'
+import { CURSOR_WORLD, cursorScript } from './cursor'
 
 /** What the window's tab strip needs to know about one tab. */
 export interface TabInfo {
@@ -272,7 +273,28 @@ export class Tabs implements TabsApi {
   }
 
   activateTarget(targetId: string): void {
-    this.tabOfTarget(targetId).then((id) => { if (id != null) this.select(id) })
+    this.tabOfTarget(targetId).then((id) => { if (id != null && id !== this.active) this.select(id) })
+  }
+
+  /** Who an hc terminal is, for its cursor: set by the app (name and colour). */
+  agentLook: (terminal: string | null) => { label: string; color: string } = () => ({ label: 'Agent', color: '#8EA6F2' })
+
+  pointer(targetId: string, event: { type: string; x: number; y: number }, terminal: string | null): void {
+    if (!prefs().agentCursor) return
+    this.tabOfTarget(targetId).then((id) => {
+      const wc = id != null ? live(this.views.get(id)) : null
+      if (!wc) return
+      const code = cursorScript({ ...event, ...this.agentLook(terminal) })
+      wc.executeJavaScriptInIsolatedWorld(CURSOR_WORLD, [{ code }]).catch(() => {})
+    })
+  }
+
+  async beforeCapture(targetId: string): Promise<void> {
+    const id = await this.tabOfTarget(targetId)
+    const wc = id != null ? live(this.views.get(id)) : null
+    if (!wc) return
+    const hidden = wc.executeJavaScriptInIsolatedWorld(CURSOR_WORLD, [{ code: cursorScript({ type: 'hide' }) }]).catch(() => {})
+    await Promise.race([hidden, new Promise((r) => setTimeout(r, 300))])
   }
 
   /** A picture of the shown tab, to stand in for it while something covers the panel. */

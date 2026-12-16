@@ -105,4 +105,6 @@ export interface Prefs {
   notifyDesktop: boolean
   /** Extra entries for the "+" menu: a name and a shell command (e.g. an agent not in the list). */
   customAgents: { label: string; command: string }[]
+  /** Draw an agent's mouse over the page it works in. */
+  agentCursor: boolean
 }

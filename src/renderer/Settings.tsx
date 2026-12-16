@@ -150,6 +150,9 @@ export default function Settings({ onClose }: { onClose: () => void }) {
 
           <section>
             <h3>Agents</h3>
+            <Row label="Show the agent's cursor" hint="an arrow with its name where an agent points and clicks in the browser">
+              <Toggle value={p.agentCursor} onChange={(v) => set({ agentCursor: v })} />
+            </Row>
             <Row label="Found on this computer" hint="the + menu shows what is installed; it updates by itself">
               <span className="set-found">{found === null ? 'looking…' : found.length ? found.join(' · ') : 'none of the known agents'}</span>
             </Row>

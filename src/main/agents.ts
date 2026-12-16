@@ -34,6 +34,12 @@ const KNOWN: Known[] = [
   { key: 'omp', label: 'oh-my-pi', argv: ['omp'] }
 ]
 
+/** What runs in an hc terminal, for its cursor in the browser: the agent's name, else the program's. */
+export function agentName(t: { status?: { app?: string } | null; foreground?: { name?: string } | null; argv?: string[] } | undefined): string {
+  const key = (t?.status?.app || t?.foreground?.name || basename(t?.argv?.[0] ?? '')).replace(/-code$/, '')
+  return KNOWN.find((k) => k.key === key || k.argv[0] === key)?.label ?? (key || 'Agent')
+}
+
 /**
  * The shell for new terminals: the one chosen in Settings, else the user's login shell
  * (/etc/passwd). Not $SHELL or hc's own default: those are whatever started the app or the core.

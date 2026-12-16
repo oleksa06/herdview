@@ -12,6 +12,10 @@ import { serveActiveTab } from './active-tab'
 import { startLimits } from './limits'
 import { registerPiStats } from './pi-stats'
 import { registerPrefs } from './prefs'
+import { agentName } from './agents'
+
+/** The agent's own colour for its cursor (as in the sidebar). */
+const AGENT_COLORS: Record<string, string> = { 'Claude Code': '#E58A62', pi: '#5CC8BE', Codex: '#E8E8E8', OpenCode: '#B9A6FF', Gemini: '#8EA6F2' }
 
 // An error in the main process must not stop the app behind a modal dialog: log it and go on.
 process.on('uncaughtException', (err) => console.error('[wb] uncaught', err))
@@ -117,6 +121,11 @@ app.whenReady().then(() => {
   tabs.restore()
   const cdp = new CdpProxy(devtoolsPort, tabs)
   cdp.onActivity = (targetId, terminal) => tabs.noteAgent(targetId, terminal)
+  tabs.agentLook = (terminal) => {
+    const t = terminal ? hc.terminal(terminal) : undefined
+    const label = t ? agentName(t) : 'Agent'
+    return { label, color: AGENT_COLORS[label] ?? '#8EA6F2' }
+  }
   const uiUrl = process.env.ELECTRON_RENDERER_URL || 'file://' + join(__dirname, '../renderer/')
   win.webContents.once('did-finish-load', () => cdp.hide(win.webContents, uiUrl))
   cdp.listen(CDP_PORT)

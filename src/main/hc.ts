@@ -138,6 +138,11 @@ export class HcClient extends EventEmitter {
     }, 40)
   }
 
+  /** A live terminal as the core last reported it. */
+  terminal(addr: string): HcTerminal | undefined {
+    return this.terminals.get(addr)
+  }
+
   /** Where a terminal's program is now (its foreground's folder, else where it started). */
   private cwdOf(t: HcTerminal): string {
     return t.foreground?.cwd || t.cwd
