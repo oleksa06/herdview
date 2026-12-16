@@ -1,6 +1,6 @@
 {
   "name": "herdview",
-  "version": "0.1.0",
+  "version": "0.1.0-beta.1",
   "private": true,
   "license": "GPL-3.0-or-later",
   "description": "Herdview: terminals and agents of herdr-core beside a browser you share with them",
@@ -10,7 +10,8 @@
     "build": "electron-vite build",
     "start": "electron-vite preview -- --ozone-platform=wayland",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "postinstall": "install-electron && electron-rebuild -f -w node-pty"
+    "postinstall": "install-electron && electron-rebuild -f -w node-pty",
+    "dist": "electron-vite build && electron-builder --linux AppImage --publish never"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
@@ -20,6 +21,7 @@
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.4"
@@ -39,6 +41,60 @@
   },
   "allowScripts": {
     "node-pty@1.1.0": true,
-    "electron@45.7.0": true
+    "electron@45.7.0": true,
+    "electron-winstaller": false
+  },
+  "author": {
+    "name": "oleksa06",
+    "email": "88027865+oleksa06@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/oleksa06/herdview",
+  "build": {
+    "appId": "io.github.oleksa06.herdview",
+    "productName": "Herdview",
+    "executableName": "herdview",
+    "artifactName": "Herdview-${version}-${arch}.AppImage",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "out/**",
+      "assets/icons/herdview-terminal-512.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "**/node_modules/node-pty/**",
+      "**/node_modules/@ghostery/adblocker-electron-preload/**"
+    ],
+    "extraResources": [
+      {
+        "from": "bin/hv",
+        "to": "bin/hv"
+      },
+      {
+        "from": "agents",
+        "to": "agents"
+      }
+    ],
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icons/herdview-terminal-512.png",
+      "category": "Development",
+      "synopsis": "Terminal coding agents beside a browser you share with them",
+      "desktop": {
+        "entry": {
+          "StartupWMClass": "herdview"
+        }
+      }
+    },
+    "npmRebuild": true
   }
 }

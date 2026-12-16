@@ -72,13 +72,16 @@ window. Herdview is a client: open it again and everything is where you left it.
 
 ### AppImage
 
-Download `Herdview-x86_64.AppImage` from the
+Download `Herdview-<version>-x86_64.AppImage` from the
 [latest release](https://github.com/oleksa06/herdview/releases/latest), then:
 
 ```bash
 chmod +x Herdview-*.AppImage
 ./Herdview-*.AppImage
 ```
+
+AppImages need FUSE 2. If it doesn't start, install it: `fuse2` on Arch, `libfuse2` (or
+`libfuse2t64`) on Debian/Ubuntu, `fuse-libs` on Fedora.
 
 > [!TIP]
 > To get Herdview in your app launcher, use [Gear Lever](https://github.com/mijorus/gearlever)
