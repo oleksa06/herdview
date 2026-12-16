@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/oleksa06/herdview/releases/latest"><img src="https://img.shields.io/github/v/release/oleksa06/herdview?include_prereleases&label=release&color=E58A62" alt="Latest release"></a>
+  <a href="https://github.com/oleksa06/herdview/releases"><img src="https://img.shields.io/github/v/release/oleksa06/herdview?include_prereleases&label=release&color=E58A62" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/status-beta-E8C468" alt="Status: beta">
   <img src="https://img.shields.io/badge/platform-Linux-5CC8BE" alt="Platform: Linux">
   <img src="https://img.shields.io/badge/built%20with-Electron-8EA6F2" alt="Built with Electron">
@@ -73,7 +73,7 @@ window. Herdview is a client: open it again and everything is where you left it.
 ### AppImage
 
 Download `Herdview-<version>-x86_64.AppImage` from the
-[latest release](https://github.com/oleksa06/herdview/releases/latest), then:
+[Releases page](https://github.com/oleksa06/herdview/releases), then:
 
 ```bash
 chmod +x Herdview-*.AppImage
