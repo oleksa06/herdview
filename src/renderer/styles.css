@@ -34,6 +34,15 @@
   --card-shadow: 0 0 0 1px rgba(0, 0, 0, .65), 0 12px 32px -14px rgba(0, 0, 0, .75);
   --gap: 6px;
 }
+/*
+ * Braille art (Neovim dashboards, charts) in the terminal: JetBrains Mono has no Braille, and
+ * the fallback Chromium picks draws dots as bars. Adwaita Mono draws round dots like kitty.
+ */
+@font-face {
+  font-family: 'Herdview Braille';
+  src: local('Adwaita Mono'), local('Noto Sans Symbols 2');
+  unicode-range: U+2800-28FF;
+}
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body {

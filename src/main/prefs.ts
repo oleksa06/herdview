@@ -27,7 +27,7 @@ function systemDefaults(): Prefs {
     monoFont: termFont,
     termFont,
     termSize,
-    termLineHeight: 1.15,
+    termLineHeight: 1, // as in kitty: rows of Braille dots and blocks meet without gaps
     termWeight: 'normal',
     termRenderer: 'dom',
     cursorStyle: 'block',

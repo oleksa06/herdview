@@ -85,9 +85,10 @@ export function mount(addr: string, host: HTMLElement): Entry {
 
 function termOptions(p: Prefs) {
   return {
-    // After the chosen font: Nerd Font icons and powerline (kitty bundles them; here a
-    // system Nerd Font), then colour emoji. Without these, icons fall to random fonts.
-    fontFamily: `'${p.termFont}', 'Symbols Nerd Font Mono', '0xProto Nerd Font Mono', 'JetBrainsMono Nerd Font Mono', 'Noto Color Emoji', monospace`,
+    // Braille first (only U+2800–28FF, see styles.css), then the chosen font, then Nerd Font
+    // icons and powerline (kitty bundles them; here a system Nerd Font), then colour emoji.
+    // Without these, those characters fall to whatever font Chromium finds.
+    fontFamily: `'Herdview Braille', '${p.termFont}', 'Symbols Nerd Font Mono', '0xProto Nerd Font Mono', 'JetBrainsMono Nerd Font Mono', 'Noto Color Emoji', monospace`,
     // An icon or symbol drawn wider than its cell is scaled into it instead of spilling over.
     rescaleOverlappingGlyphs: true,
     fontSize: termPx(p),
