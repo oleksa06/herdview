@@ -15,7 +15,7 @@ export function useHc(): HcState {
   return st
 }
 
-/** Re-render on a timer (for "5м ago" style labels). */
+/** Re-render on a timer (for "5m ago" style labels). */
 export function useNow(ms = 30000): number {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
