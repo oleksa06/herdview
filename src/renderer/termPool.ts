@@ -2,6 +2,7 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { WebLinksAddon } from '@xterm/addon-web-links'
+import { Unicode11Addon } from '@xterm/addon-unicode11'
 import '@xterm/xterm/css/xterm.css'
 import { getPrefs, onPrefs, termPx } from './prefs'
 import type { Prefs } from '../shared/types'
@@ -42,6 +43,10 @@ function create(addr: string): Entry {
   const term = new Terminal({ ...termOptions(getPrefs()), theme: THEME, scrollback: 10000, allowProposedApi: true, macOptionIsMeta: true })
   const fit = new FitAddon()
   term.loadAddon(fit)
+  // Character widths as modern terminals (Ghostty, kitty) count them: emoji and CJK take two
+  // cells. xterm.js defaults to Unicode 6, where many emoji take one, and lines drift.
+  term.loadAddon(new Unicode11Addon())
+  term.unicode.activeVersion = '11'
   // Links in the output (and OSC 8 hyperlinks) open in the shared browser panel.
   const openLink = (uri: string) => { if (/^https?:\/\//i.test(uri)) window.wb.browser.open(uri) }
   term.loadAddon(new WebLinksAddon((_e, uri) => openLink(uri)))
@@ -80,7 +85,11 @@ export function mount(addr: string, host: HTMLElement): Entry {
 
 function termOptions(p: Prefs) {
   return {
-    fontFamily: `'${p.termFont}', 'JetBrains Mono', monospace`,
+    // After the chosen font: Nerd Font icons and powerline (kitty bundles them; here a
+    // system Nerd Font), then colour emoji. Without these, icons fall to random fonts.
+    fontFamily: `'${p.termFont}', 'Symbols Nerd Font Mono', '0xProto Nerd Font Mono', 'JetBrainsMono Nerd Font Mono', 'Noto Color Emoji', monospace`,
+    // An icon or symbol drawn wider than its cell is scaled into it instead of spilling over.
+    rescaleOverlappingGlyphs: true,
     fontSize: termPx(p),
     lineHeight: p.termLineHeight,
     fontWeight: p.termWeight as 'normal',
