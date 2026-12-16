@@ -121,8 +121,10 @@ export function tabAgent(agent: { terminal: string | null; at: number } | null, 
   if (!agent) return null
   const t = agent.terminal ? st.terminals[agent.terminal] : undefined
   const age = now - agent.at
-  const working = statusOf(t) === 'working'
-  if (!(age < 20_000 || (working && age < 180_000))) return null
+  const status = statusOf(t)
+  // An agent that reports its state works in the tab only while it is working (a stopped
+  // Claude can't be clicking); one that doesn't: right after it acted.
+  if (status ? !(status === 'working' && age < 180_000) : !(age < 20_000)) return null
   const p = t ? programOf(t) : null
   return { label: p?.agent ? p.label : 'An agent', color: p?.agent ? p.color : 'var(--claude)', terminal: agent.terminal }
 }

@@ -18,6 +18,20 @@ export interface TabsApi {
 }
 
 type Json = Record<string, any>
+
+/**
+ * Commands a client sends on its own to set a page up — Playwright does this to every new
+ * tab it sees, even while the agent behind it does nothing. They are not the agent acting.
+ */
+function isSetup(method: string | undefined): boolean {
+  if (!method) return true
+  return /\.(enable|disable)$/.test(method)
+    || method.startsWith('Target.') || method.startsWith('Emulation.') || method.startsWith('Log.')
+    || method.startsWith('Security.') || method.startsWith('ServiceWorker.') || method.startsWith('Inspector.')
+    || ['Runtime.runIfWaitingForDebugger', 'Runtime.addBinding', 'Page.addScriptToEvaluateOnNewDocument',
+      'Page.setLifecycleEventsEnabled', 'Page.getFrameTree', 'Page.createIsolatedWorld', 'Page.setInterceptFileChooserDialog',
+      'Page.setBypassCSP', 'Network.setExtraHTTPHeaders', 'Network.setCacheDisabled', 'Fetch.continueRequest'].includes(method)
+}
 interface Who { terminal: string | null; ready: Promise<void> }
 
 export class CdpProxy {
@@ -128,8 +142,8 @@ export class CdpProxy {
     upstream.on('open', () => { for (const m of queue) upstream.send(m); queue.length = 0 })
     // CDP speaks text frames only: pass messages on as text.
     client.on('message', (m) => {
-      this.touch(targetId, who)
       const text = m.toString()
+      try { if (!isSetup(JSON.parse(text).method)) this.touch(targetId, who) } catch { /* not JSON */ }
       if (upstream.readyState === WebSocket.OPEN) upstream.send(text); else queue.push(text)
     })
     upstream.on('message', (m) => client.readyState === WebSocket.OPEN && client.send(m.toString()))
@@ -177,7 +191,7 @@ export class CdpProxy {
         toClient({ id, sessionId, error: { code: -32000, message: 'No such session' } })
         return
       }
-      if (sessionId) this.touch(sessionTarget.get(sessionId), who)
+      if (sessionId && !isSetup(method)) this.touch(sessionTarget.get(sessionId), who)
 
       switch (method) {
         case 'Target.createTarget': {
