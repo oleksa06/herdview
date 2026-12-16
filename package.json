@@ -24,6 +24,7 @@
     "vite": "^8.4.4"
   },
   "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-unicode11": "^0.9.0",
     "@xterm/addon-web-links": "^0.12.0",

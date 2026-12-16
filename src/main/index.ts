@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, screen, session, shell } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { getSetting, registerSettings, setSetting } from './settings'
@@ -11,7 +11,8 @@ import { CdpProxy } from './cdp-proxy'
 import { serveActiveTab } from './active-tab'
 import { startLimits } from './limits'
 import { registerPiStats } from './pi-stats'
-import { registerPrefs } from './prefs'
+import { onPrefs, registerPrefs } from './prefs'
+import { applyAdblock } from './adblock'
 import { agentName } from './agents'
 
 /** The agent's own colour for its cursor (as in the sidebar). */
@@ -119,6 +120,10 @@ app.whenReady().then(() => {
   const tabs = new Tabs(win)
   registerTabs(tabs)
   tabs.restore()
+  // Ads and trackers: on at start (as Settings say) and whenever Settings change.
+  const browserSession = session.fromPartition('persist:browser')
+  applyAdblock(browserSession)
+  onPrefs(() => applyAdblock(browserSession))
   const cdp = new CdpProxy(devtoolsPort, tabs)
   cdp.onActivity = (targetId, terminal) => tabs.noteAgent(targetId, terminal)
   tabs.agentWorking = (terminal) => {

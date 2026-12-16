@@ -42,7 +42,9 @@ function systemDefaults(): Prefs {
     notifyVolume: 0.7,
     notifyDesktop: true,
     customAgents: [],
-    agentCursor: true
+    agentCursor: true,
+    adblock: true,
+    adblockAllow: []
   }
 }
 
@@ -64,6 +66,10 @@ function fonts(mono: boolean): Promise<string[]> {
   }))
 }
 
+/** Called with the new prefs whenever Settings change them (in main). */
+const listeners: ((p: Prefs) => void)[] = []
+export function onPrefs(cb: (p: Prefs) => void): void { listeners.push(cb) }
+
 export function registerPrefs(): void {
   ipcMain.on('prefs:get', (e) => { e.returnValue = prefs() })
   ipcMain.handle('prefs:defaults', () => (defaults ??= systemDefaults()))
@@ -72,6 +78,7 @@ export function registerPrefs(): void {
     setSetting('prefs', next)
     const all = prefs()
     for (const w of BrowserWindow.getAllWindows()) w.webContents.send('prefs', all)
+    for (const cb of listeners) cb(all)
     return all
   })
   ipcMain.handle('prefs:reset', () => {
@@ -79,6 +86,7 @@ export function registerPrefs(): void {
     setSetting('zoom', null)
     const all = prefs()
     for (const w of BrowserWindow.getAllWindows()) w.webContents.send('prefs', all)
+    for (const cb of listeners) cb(all)
     return all
   })
   ipcMain.handle('fonts:list', async () => ({ all: await fonts(false), mono: await fonts(true) }))

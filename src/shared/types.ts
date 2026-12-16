@@ -107,4 +107,8 @@ export interface Prefs {
   customAgents: { label: string; command: string }[]
   /** Draw an agent's mouse over the page it works in. */
   agentCursor: boolean
+  /** Block ads and trackers in the browser (Ghostery's engine). */
+  adblock: boolean
+  /** Sites where ads aren't blocked (domains; subdomains included). */
+  adblockAllow: string[]
 }

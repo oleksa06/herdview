@@ -36,6 +36,15 @@ function Choice<T extends string>({ value, options, onChange }: { value: T; opti
   )
 }
 
+/** Domains as one comma-separated line, saved when the field is left or Enter is pressed. */
+function AllowList({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const [text, setText] = useState(value.join(', '))
+  useEffect(() => setText(value.join(', ')), [value.join(',')])
+  const save = () => onChange(text.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean))
+  return <input className="set-input" placeholder="youtube.com, example.org" value={text} spellCheck={false}
+    onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save() }} />
+}
+
 function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   return <button className={`set-toggle ${value ? 'on' : ''}`} onClick={() => onChange(!value)}><i /></button>
 }
@@ -125,6 +134,12 @@ export default function Settings({ onClose }: { onClose: () => void }) {
             <Row label="Search engine" hint="for text typed in the address bar">
               <Choice value={p.searchEngine} onChange={(v) => set({ searchEngine: v })}
                 options={[['google', 'Google'], ['duckduckgo', 'DuckDuckGo'], ['kagi', 'Kagi'], ['startpage', 'Startpage'], ['bing', 'Bing']]} />
+            </Row>
+            <Row label="Block ads and trackers" hint="Ghostery's engine with uBlock Origin and EasyList filters">
+              <Toggle value={p.adblock} onChange={(v) => set({ adblock: v })} />
+            </Row>
+            <Row label="Allow ads on" hint="sites that break or that you want to support, comma-separated">
+              <AllowList value={p.adblockAllow} onChange={(v) => set({ adblockAllow: v })} />
             </Row>
           </section>
 
