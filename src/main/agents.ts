@@ -65,7 +65,7 @@ function installed(bin: string, dirs: string[]): boolean {
 }
 
 /** hc templates (`hc templates`): the user's own agent setups. */
-function templates(): Promise<{ name: string; description: string }[]> {
+function templates(): Promise<{ name: string; description: string; command?: string }[]> {
   return new Promise((resolve) => {
     execFile('hc', ['templates', '--json'], { timeout: 5000 }, (err, out) => {
       try { resolve(err ? [] : JSON.parse(out).templates ?? []) } catch { resolve([]) }
@@ -79,7 +79,12 @@ export async function agentChoices(): Promise<AgentChoice[]> {
   const out: AgentChoice[] = KNOWN
     .filter((a) => (a.bins ?? [a.argv[0]]).some((b) => installed(b, dirs)))
     .map((a) => ({ key: a.key, label: a.label, kind: 'agent' }))
-  for (const t of await templates()) out.push({ key: 'template:' + t.name, label: t.name, kind: 'template', hint: t.description })
+  // A template whose program isn't installed (its command's first word) can't start: hide it.
+  for (const t of await templates()) {
+    const bin = t.command?.trim().split(/\s+/)[0]
+    if (bin && !installed(basename(bin), bin.includes('/') ? [bin.slice(0, bin.lastIndexOf('/')) || '/'] : dirs)) continue
+    out.push({ key: 'template:' + t.name, label: t.name, kind: 'template', hint: t.description })
+  }
   const custom = ((getSetting('prefs') as { customAgents?: { label: string; command: string }[] } | null)?.customAgents) ?? []
   custom.forEach((c, i) => { if (c.label && c.command) out.push({ key: 'custom:' + i, label: c.label, kind: 'custom', hint: c.command }) })
   return out
